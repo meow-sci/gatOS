@@ -26,7 +26,7 @@ statics (+ `VersionInfo.Current`).
 | `time/ut` | `TelemetrySampler.cs:92` | `Universe.GetElapsedSeconds()` | `KSA/Universe.cs` | seconds, double | Low | ✅ |
 | `time/warp` | `:93` | `Universe.SimulationSpeed` | `KSA/Universe.cs` | factor | Low | ✅ |
 | `time/sim_dt` | `:131` | `Universe.GetLastSimStep().DeltaTime` | `KSA/Universe.cs` | seconds | Medium | ✅ |
-| `time/warp_speeds` | `:171` | `Universe.GetSimulationSpeeds()` | `KSA/Universe.cs` | factor list | Medium | ✅ |
+| `time/warp_speeds` | `TelemetrySampler.SampleWarpSpeeds` | `Universe.GetSimulationSpeeds()` | `KSA/Universe.cs` | factor list | Medium | ✅ · ⚠️ **5554:** rev 5538 added 1/5/10/50/100 years-per-second rungs; the session-fixed list is still cached correctly |
 | `time/auto_warp` | `:188,203` | `Universe.IsAutoWarpActive`, `Universe.AutoWarpTime` | `KSA/Universe.cs` | flag + UT | Medium | ✅ |
 | `status/game_version` | `:214` | `VersionInfo.Current.VersionString` | `KSA/VersionInfo.cs` | string | Low | ✅ |
 | (active vessel id) | `:94` | `Program.ControlledVehicle?.Id` | `KSA/Program.cs` | string | Low | ✅ |
@@ -61,9 +61,9 @@ statics (+ `VersionInfo.Current`).
 | `battery/{charge,fraction}` | `:86,339` | `Vehicle.Parts.Batteries.GetState(b).Charge.Value()` ÷ `b.MaximumCapacity.Value()` | `KSA/Battery.cs` | fraction 0..1 | Low | ✅ (G2) |
 | `ctl/lights` (readback) | `:112` | `Vehicle.LightsOn` | `KSA/Vehicle.cs` | 0/1 | Low | ✅ |
 | `ctl/engine` (readback) | `:125` | `Vehicle.IsSet(VehicleEngine.MainIgnite, false)` | `KSA/Vehicle.cs` | 0/1 | Medium | ✅ ᵈ |
-| `controllable` | `:133` | `Vehicle.IsControllable` (`_overrideIsControllable \|\| Parts.Controls.NumModules > 0`) | `KSA/Vehicle.cs` | 0/1 | Medium | ✅ (G3, new) |
+| `controllable` | `:133` | `Vehicle.IsControllable` (5801: control module and available crew/probe core) | `KSA/Vehicle.cs` | 0/1 | Medium | ✅ (G3, new) |
 | `engines/<n>/{active,vac_thrust,isp}` | `:256` | `Vehicle.Parts.Modules.Get<EngineController>()`; `.IsActive`, `.VacuumData.{ThrustMax,MassFlowRateMax}` | `KSA/EngineController.cs` | bool / N / s | Medium | ✅ ᵈ · ⚠️ **5348: `active` moved** (staging is per-module now; RCS no longer self-activates at construction) — see [5348 findings](#5348-findings) |
-| `tanks/<r>/{amount,capacity,fraction}` | `:312` | `Tank.Moles`; `Parts.Moles.GetState(mole).Mass`; `mole.GetStoredMass(ContainerVolume)`; `mole.FilledFraction` | `KSA/Tank.cs`, `KSA/Mole.cs` | kg / kg / 0..1 | Low | ⚠️ **fixed** ˢ |
+| `tanks/<r>/{amount,capacity,fraction}` | `:312` | `Tank.Moles`; `Parts.Moles.GetState(mole).Mass`; `mole.GetStoredMass(ContainerVolume)`; `mole.FilledFraction` | `KSA/Tank.cs`, `KSA/Mole.cs` | kg / kg / 0..1 | Low | ⚠️ **fixed** ˢ · ⚠️ 5707: a gas mole's capacity is its mass at the tank's rated pressure ([5707](#5707-findings)) |
 | `animations/<n>/{current,state,goal}` | `:596` | `KeyframeAnimationModule.{TimeGoal,Shared.Duration}`; `State.{TimeCurrent,DeploymentState}` via `ModuleStateful` | `KSA/KeyframeAnimationModule.cs` | 0..1 / enum | Medium | ✅ |
 
 **⚠️ `situation`** — `Vehicle.Situation` became a `[Flags]` bitfield (KSA rev 4645, *already* in the
@@ -93,7 +93,7 @@ see the [4826 findings](#4826-findings) below.
   **`mass/propellant` > Σ `tanks/<r>/amount`** on a booster vessel. `VesselReader.SampleSrbs` closes
   it: `srb/<n>/` (SPEC §3.4.8) reports each motor's grain mass / usable mass / fraction / burn time /
   mass flow, chamber + exit conditions, burning area and stack validity, with a per-segment
-  `segments/<m>/` breakdown — so `mass/propellant` − Σ `tanks/` = Σ `srb/<n>/mass` is checkable from
+  `segments/<m>/` breakdown — so at the 5018 baseline `mass/propellant` − Σ `tanks/` = Σ `srb/<n>/mass` was checkable from
   `/sim`. **Read-only**: KSA forces a solid's throttle to 0 or 1 (`SolidMotor.UpdateState`), so
   ignition stays on the engine surface and `srb/<n>/engine` cross-links to `engines/<n>`.
 - **Free win:** `/sim/debug/refuel` (`Vehicle.RefillConsumables()`) now walks `ISubstanceStore` instead of
@@ -114,9 +114,9 @@ are cached per vehicle in `Readers/AnimationLinks.cs` (GP3), rebuilt on module-c
 |---|---|---|---|---|---|
 | `position/ecl`, `velocity/cci`, `com` | `:154-156` | `Vehicle.GetPositionEcl()`, `GetVelocityCci()`, `CenterOfMassAsmb` | `KSA/Vehicle.cs` | Low | ✅ |
 | `navball/{pitch,yaw,roll,twr,deltav,frame,speed}` | `:223` | `Vehicle.NavBallData.{AttitudeAngles(int3 deg),ThrustWeightRatio,DeltaV,Frame,Speed}` | `KSA/NavBallData.cs` | Medium | ⚠️ **5117: renamed + semantic drift** (rev 5114) — see below; ⚠️ **5348: `deltav`/`twr` values corrected** (rev 5318) — see [5348 findings](#5348-findings) |
-| `environment/{pressure,density,dynamic_pressure,ocean_density,terrain_radius,accel,angular_accel,g_force}` | `:235` | `Vehicle.PhysicsEnvironment.{AtmosphericPressure,AtmosphericDensity,OceanDensity,TerrainRadius}`; `PhysicalAtmosphereReference.GetDynamicPressure(vehicle)`; `Vehicle.AccelerationBody`/`AngularAccelerationBody` | `KSA/PhysicsEnvironment.cs`, `KSA/Vehicle.cs` | Low | ✅ · ⚠️ **5482:** positional values now use the closest-parent-relative position (rev 5451 wrong-body fix), and `TerrainRadius` comes from a `TerrainRadiusCache` that resamples after ~0.25 m of lateral motion (rev 5460) |
+| `environment/{pressure,density,dynamic_pressure,ocean_density,terrain_radius,accel,angular_accel,g_force}` | `:235` | `Vehicle.PhysicsEnvironment.{AtmosphericPressure,AtmosphericDensity,OceanDensity,TerrainRadius}`; `Vehicle.ComputeDynamicPressure()` (5801); `Vehicle.AccelerationBody`/`AngularAccelerationBody` | `KSA/PhysicsEnvironment.cs`, `KSA/Vehicle.cs` | Low | ✅ · ⚠️ **5482:** positional values now use the closest-parent-relative position (rev 5451 wrong-body fix), and `TerrainRadius` comes from a `TerrainRadiusCache` that resamples after ~0.25 m of lateral motion (rev 5460) |
 | `orbit/{lan,argpe,true_anomaly,time_to_ap,time_to_pe,next_patch}` | `:199` | `Orbit.{LongitudeOfAscendingNode,ArgumentOfPeriapsis,StateVectors.TrueAnomaly.Degrees}`; `Vehicle.Next{Apoapsis,Periapsis,PatchEvent}Time` | `KSA/Orbit.cs`, `KSA/Vehicle.cs` | Low | ✅ |
-| `encounters` (NDJSON) | `:573` | `Vehicle.Patch.Encounters`; `Encounter.{Body.Id,GameTime,ClosestDistance}` | `KSA/PatchedConic.cs`, `KSA/Encounter.cs` | Medium | ✅ re-verified (static) 2026-08-23 against `2026.8.22.5348` (rev 5266 changed a *different* list) · ⚠️ **5482: population drift** — `ConjunctionAssessment` samples with the new `ComputeUnimodalIntervalSeconds` (`0.5/(1/P1+1/P2)`, floored at `tMax/512`) |
+| `encounters` (NDJSON) | `VesselReader.SampleEncounters` | `Vehicle.Patch.Encounters`; `Encounter.{Body.Id,GameTime,ClosestDistance}` | `KSA/PatchedConic.cs`, `KSA/Encounter.cs` | Medium | ✅ re-verified (static) 2026-08-23 against `2026.8.22.5348` (rev 5266 changed a *different* list) · ⚠️ **5482: population drift** — `ConjunctionAssessment` samples with the new `ComputeUnimodalIntervalSeconds` (`0.5/(1/P1+1/P2)`, floored at `tMax/512`) · ⚠️ **5554:** interstellar patches can add departing/arriving star-system flybys (revs 5494/5510) |
 
 ### Writable-setpoint read-backs (so `ctl/*` files report the real state)
 
@@ -258,7 +258,7 @@ frame-math is the classic *silent* drift, so re-verify the quad's pose in a live
 |---|---|---|---|---|---|
 | camera view-projection | `ThugLifeQuadRenderer.TryComputeModelEgo` | `Program.GetMainCamera()`; `Camera.MVP.viewProjection`; `Program.SetViewport` | `KSA/Program.cs`, `KSA/Camera.cs` | **High** | ✅ |
 | vehicle ego transform | same | `Vehicle.GetMatrixAsmb2Ego(Camera)`; `Vehicle.Asmb2Ego` | `KSA/Vehicle.cs` | **High** | ✅ |
-| part ego pose (anchor) | same | `Part.PositionEgo(in double4x4)`; `Part.Asmb2Ego(doubleQuat)`; `double3.Transform` | `KSA/Part.cs`, `Brutal.Core.Numerics/` | **High** | ✅ |
+| part ego pose (anchor) | same | `Part.PositionEgo(in double4x4)`; `Part.Asmb2Ego(doubleQuat)`; `double3.Transform` | `KSA/Part.cs`, `Brutal.Numerics/` | **High** | ✅ |
 | live-entry validation | `ThugLifeManager.{Update,IsLive}` | `Universe.CurrentSystem.All.UnsafeAsList()`; `Vehicle.Parts.Parts`; `Part.InstanceId` | `KSA/Universe.cs`, `KSA/Vehicle.cs`, `KSA/Part.cs` | Low | ✅ |
 
 The `debug/thug_life/count`, `…/<id>/{vessel,part,spec}` reads under `/sim` are **not** KSA reads — they
@@ -306,9 +306,9 @@ are *only* the reader's: the rosters and the two reflective handles it needs.
 |---|---|---|---|---|---|---|
 | plume-template roster | `FxEditorReader.SamplePlumeTemplates` | `FxReflect.PlumeTemplates` → reflected `VolumetricExhaustTemplate.References` (internal static `SerializedCollection<…>`) `.GetList()`; latch `fx.plume_templates` | `KSA/VolumetricExhaustTemplate.cs:37`, `KSA/SerializedCollection.cs` | list of templates | **High** | ✅ |
 | plume-template roster (fallback) | `FxEditorReader.HarvestPlumeTemplates` | `Universe.CurrentSystem.All.UnsafeAsList()`; `Vehicle.Parts.RocketNozzles.ModulesAndAllStates`; `RocketNozzle.ReactionPlumes[].VolumetricExhaust.Id`; `VolumetricExhaustTemplate.Get(string)` | `KSA/RocketNozzle.cs:15,40`, `KSA/VolumetricExhaustReference.cs`, `KSA/VolumetricExhaustTemplate.cs:48` | ids of templates in use | Medium | ✅ |
-| trail settings | `FxEditorReader.SampleTrail` | `FxReflect.Trail` (reflected `Program.Instance._volumetricTrailRenderer`) → `TrailActuator.TryRead` public fields | `KSA/Program.cs:160`, `KSA/VolumetricTrailRenderer.cs:173-196` | floats (single precision) | **High** | ✅ |
+| trail settings | `FxEditorReader.SampleTrail` | `FxReflect.Trail` (reflected `Program.Instance._volumetricTrailRenderer`) → `TrailActuator.TryRead` public fields | `KSA/Program.cs`, `KSA/VolumetricTrailRenderer.cs` | floats (single precision) | **High** | ✅ · ⚠️ **5554:** `expansion_time` now reads a group-fade delay, as KSA repurposed the same public field |
 | cloud-body roster + fields | `FxEditorReader.SampleCloudBodies` / `ExpandClouds` | `AtmosphericBody.BodyTemplate.CloudsReference` over `Universe.CurrentSystem.All.UnsafeAsList()`; layer count and `layer.VolumetricCloud.CloudTypes.Count` define which indexed leaves exist | `KSA/AstronomicalTemplate.cs:60`, `KSA/CloudsReference.cs`, `KSA/VolumetricCloudReference.cs` | km / m / m/s / rgb / vec3 (per leaf) | Low | ✅ |
-| terrain-body roster + fields | `FxEditorReader.SampleTerrainBodies` | `Universe.CurrentSystem.All.UnsafeAsList()`; `PlanetRenderer.RenderUboSlot`/`MeshUboSlot` (only slotted bodies); values via `TerrainActuator.Read` out of the reflected `_renderUboMap`/`_meshUboMap` rings (latch `fx.terrain_ubo`) | `KSA/PlanetRenderer.cs:37-125,250-252,374,379` | m / deg / px / – | **High** | ✅ |
+| terrain-body roster + fields | `FxEditorReader.SampleTerrainBodies` | `Universe.CurrentSystem.All.UnsafeAsList()`; `PlanetRenderer.RenderUboSlot`/`MeshUboSlot` (only slotted bodies); values via `TerrainActuator.Read` out of the reflected `_renderUboMap`/`_meshUboMap` rings (latch `fx.terrain_ubo`) | `KSA/PlanetRenderer.cs` | m / deg / px / – | **High** | ✅ · **5554:** `slope_roughness_deg` now reads `atan(PlanetUbo.TanMeanSlopeRoughness)` and converts to degrees; stored field is a tangent, not radians |
 | terrain global | `FxEditorReader.SampleTerrainGlobal` | `PlanetRenderer.Wireframe` (public **instance** field) via `Program.GetPlanetRenderer()` | `KSA/PlanetRenderer.cs:216`, `KSA/Program.cs:491` | flag | Medium | ✅ |
 
 **Terrain reads come out of the UBO**, i.e. the struct the GPU actually samples (frame slot 0 at the
@@ -343,7 +343,7 @@ here is gated by `telemetry_*`, and nothing here is sampled by `TelemetrySampler
 | read | gatOS site | KSA member | Decomp file | Unit/format | Risk | 5168 |
 |---|---|---|---|---|---|---|
 | `camera/mode`, `camera/status`' `mode` | `CameraReader.Sample` → `ModeOf` | `IViewport.Mode` (a read-only interface property since 5402; a public field on `Viewport` before — **not** `Program.GetCameraMode()`, which reads the *frame* viewport); the `CameraMode` enum `{Orbit,Free,Map,IVA,Fixed}` mapped out member-by-member rather than cast | `KSA/IViewport.cs`, `KSA/CameraMode.cs` | token | Low–Medium | ➕ new 2026-08-06 |
-| `camera/target`, `camera/status`' `follow` | `CameraReader.Sample` → `CameraTargets.Describe` | `Camera.Following` → `IFollowable`; `Astronomical.Id`. A `WreckageMarker` or `VehicleEditingSpace` is not addressable ⇒ both report `none` | `KSA/Camera.cs` | `vessel:<id>` \| `body:<id>` \| `none` | Low | ➕ new 2026-08-06 |
+| `camera/target`, `camera/status`' `follow` | `CameraReader.Sample` → `CameraTargets.Describe` | `Camera.Following` → `IFollowable`; `Astronomical.Id`. A `WreckageMarker` or `VehicleEditingSpace` is not addressable ⇒ both report `none`; 5554 also maps stars and barycenters as `body:<id>` | `KSA/Camera.cs`, `KSA/IParentBody.cs` | `vessel:<id>` \| `body:<id>` \| `none` | Low | ➕ new 2026-08-06 · ✅ expanded 5554 |
 | `camera/tidal` | `CameraReader.Sample` | `Camera.TidalLocking` (get-only) | `KSA/Camera.cs` | flag | Medium | ➕ new 2026-08-06 |
 | `camera/pose/fov` | `CameraReader.Sample` | `Camera.GetFieldOfView()` — ⚠️ returns **radians** while `SetFieldOfView(float)` takes **degrees**; converted here, once, at the boundary, so nothing downstream carries a radian | `KSA/Camera.cs` | degrees | Medium | ➕ new 2026-08-06 |
 | `camera/pose/ortho` | `CameraReader.Sample` | `Camera.Orthographic` | `KSA/Camera.cs` | flag | Medium | ➕ new 2026-08-06 |
@@ -1154,18 +1154,18 @@ differ, only change the values it observes. See [`non-ksa-surface.md`](non-ksa-s
 ## Celestial bodies & system — `BodyReader` (gated by `telemetry_bodies`)
 
 `gatOS.GameMod/Game/Ksa/Readers/BodyReader.cs`. Most reads go through the `IParentBody` interface
-(implemented by both `Celestial` and `StellarBody`), so a body-type rename surfaces in one place.
+(implemented by `Celestial`, `StellarBody`, and `Barycenter`), so a body-type rename surfaces in one place.
 
 | `/sim` path | gatOS site | KSA member | Decomp file | Unit | Risk | 5018 |
 |---|---|---|---|---|---|---|
-| (catalog) | `:24` | `Universe.CurrentSystem.All.UnsafeAsList()` → `Celestial`; `Universe.WorldSun` (`StellarBody`); `CelestialSystem.HomeBody` | `KSA/CelestialSystem.cs`, `KSA/Universe.cs` | – | Low | ✅ |
-| `system/{name,home,sun}` | `:35` | `WorldSun.Id`, `HomeBody.Id` | `KSA/Universe.cs` | string | Low | ✅ |
-| `bodies/<id>/{id,class,parent,children,mass,radius,mu,soi,rotation_rate}` | `:42` | `Celestial.{Id,Class,Parent,Children,Mass,MeanRadius,SphereOfInfluence,GetAngularVelocity}`; `IParentBody.Mu` | `KSA/Celestial.cs`, `KSA/IParentBody.cs` | mixed SI | Low | ✅ |
-| `bodies/<id>/position/ecl`, `velocity/ecl` | `:71,72` | `Celestial.GetPositionEcl()` / `GetVelocityEcl()` | `KSA/Celestial.cs` | m, m/s (ECL) | Low | ✅ |
-| `bodies/<id>/orbit/{...}` | `:48` | `Celestial.Orbit` elements (radii→alt; angles rad→deg); `Orbit.IsBound()` gates `apoapsis` | `KSA/Orbit.cs` | m / deg / s | Low | ✅ · 5482: `apoapsis` shares the vessel `IsBound()` gate (`0` when unbound) for consistency |
-| `bodies/<id>/atmosphere/{present,height,scale_height,sea_level_pressure,sea_level_density}` | `:98` | `IParentBody.GetAtmosphereReference().Physical.{Height,ScaleHeight,SeaLevelPressure,SeaLevelDensity}` | `KSA/AtmosphereReference.cs` | SI | Medium | ✅ |
+| (catalog) | `BodyReader.Sample` | `CelestialSystem.All.UnsafeAsList()` → `Celestial` / `StellarBody` / `Barycenter`; `CelestialSystem.{HomeBody,GetWorldSun()}` | `KSA/CelestialSystem.cs`, `KSA/StellarBody.cs`, `KSA/Barycenter.cs` | – | Medium | ✅ · **5554: all stars and barycenters included** |
+| `system/{name,home,sun}` | `BodyReader.Sample` | `CelestialSystem.GetWorldSun().Id` for both the published star-named `name` and primary `sun`; `HomeBody.Id` | `KSA/CelestialSystem.cs` | string | Low | ✅ · **5554:** no longer caches camera-nearest `Universe.WorldSun` |
+| `bodies/<id>/{id,class,parent,children,mass,radius,mu,soi,rotation_rate}` | `BodyReader.Build*Statics` | `IParentBody` members on `Celestial` / `StellarBody` / `Barycenter`; `OrbitingStar.Parent` for a companion star; children filtered to `IParentBody` (runtime vehicles excluded) | `KSA/Celestial.cs`, `KSA/StellarBody.cs`, `KSA/Barycenter.cs`, `KSA/OrbitingStar.cs`, `KSA/IParentBody.cs` | mixed SI | Medium | ✅ · **5554:** barycenter `class=Barycenter`, orbiting stars `class=Star` with parent and child links |
+| `bodies/<id>/position/ecl`, `velocity/ecl` | `BodyReader.Assemble` | `Astronomical.GetPositionEcl()` / `GetVelocityEcl()` on all three body types | `KSA/Astronomical.cs` | m, m/s (ECL) | Low | ✅ |
+| `bodies/<id>/orbit/{...}` | `BodyReader.BodyOrbit` | `Celestial.Orbit` or `OrbitingStar.Orbit` (radii→alt; angles rad→deg); `Orbit.IsBound()` gates `apoapsis` | `KSA/Celestial.cs`, `KSA/OrbitingStar.cs`, `KSA/Orbit.cs` | m / deg / s | Low | ✅ · 5482: `apoapsis` shares the vessel `IsBound()` gate · **5554:** orbiting companion stars now have the same orbit surface |
+| `bodies/<id>/atmosphere/{present,height,scale_height,sea_level_pressure,sea_level_density}` | `:98` | `Celestial.GetPhysicalAtmosphere().{Height,ComputeConditionsAtAltitude(0)}`; local sea-level scale `P/(ρg)` (5801) | `KSA/AtmosphereReference.cs` | SI | Medium | ✅ |
 | `bodies/<id>/ocean/{present,density}` | `:110` | `IParentBody.GetOceanReference().Density` | `KSA/OceanReference.cs` | kg/m³ | Medium | ✅ |
-| (star) | `:81` | `StellarBody.{Id,Mass,MeanRadius,SphereOfInfluence,GetAngularVelocity}`; `IParentBody.Mu` | `KSA/StellarBody.cs` | SI | Low | ✅ |
+| (root body) | `BodyReader.FromStar` (fixed-star branch) / `FromBarycenter` | `FixedStar` or `Barycenter` root state; both are `IIndependentRoot`, with no orbit. `FromStar` separately handles `OrbitingStar` as a child body | `KSA/FixedStar.cs`, `KSA/Barycenter.cs`, `KSA/OrbitingStar.cs` | SI | Medium | ✅ · **5554:** barycenter is an independent root for Alpha Centauri |
 
 No body/celestial members appear in the 4680→4750 changelog; all compiled clean. rev 4688 ("particle
 effects parented to the celestial") is render-only and exposes nothing through `BodyReader`.
@@ -1199,7 +1199,7 @@ changing stock rendering. Exact fields and baseline are in `plans/PAINT_ASBUILT.
 
 Custom clutter textures read the live discovery chain only: `PlanetRenderer.GroundClutterRenderer` →
 `CelestialsWithGroundClutter` → `Celestial.BodyTemplate.GroundClutterReference.Ecotypes` →
-`ClutterEcotypeReference.{Name, MaterialReferences}` → `GroundClutterMaterialReference.
+`ClutterEcotypeReference.{Key, MaterialReferences}` (5801) → `GroundClutterMaterialReference.
 {DiffuseReference, NormalReference, PBRMap, OpacityMap, ThicknessMap, AlphaMap}` → `TextureReference.
 {LocalPath, Width, Height, Texture.MipMapCount, BindlessHandle}`, deduplicated by key with a usage
 count so a shared asset is visible before binding. **The key is `TextureReference.LocalPath` — the
@@ -1224,7 +1224,7 @@ Stickers read game state on the game thread in three places, all of them per-fra
 and none of them going through `SnapshotStore`.
 
 **Aiming (`StickerPicker`, `spray` only, one call per placement).** The aim ray is
-`Program.GetMainCamera()` + `Camera.ScreenToEgoRay(FramebufferSize * 0.5f)` for `aim=camera`, or
+`Program.GetMainCamera()` + `Camera.ScreenToEgoRay(ScreenSize * 0.5f)` (5801 logical pixels) for `aim=camera`, or
 `Cursor.InputRay` for `aim=cursor`. Both are in **ego** space (origin at the camera, ecliptic axes)
 and `Ray`'s constructor normalizes `Direction`; `ScreenToEgoRay` takes framebuffer **pixels, not
 NDC**. `Cursor.InputRay` is refreshed once per frame, so it is the previous frame's ray when the
@@ -1280,6 +1280,50 @@ tessellation displacement, so the surface point can be off by decimetres near th
 projection box's depth absorbs that entirely, which is exactly why this is a projected decal and not
 a flat quad. Exact members and baseline are in
 [`plans/STICKERS_PLAN.md`](../plans/STICKERS_PLAN.md).
+
+## 5707 read findings {#5707-findings}
+
+Playbook pass 2026-10-29, `2026.10.19.5638` → `2026.10.25.5707` (gapless; changelog 5639–5703, the
+unlogged 5704–5707 tail covered by the decomp diff). **No reader code change** for values — every bound
+member resolves with an identical signature. One binary-only break: `Part.SubtreeModules` (read by
+`AnimationLinks`) is now a property returning `_subtreeModules ?? Modules`, with the same contents, so a
+5638-built mod must be rebuilt.
+
+- ⚠️ **Gas tanks (5701, 5703).** `Tank.CanHold` admits a gas when `RatedPressure > 0` and it is the mix's only reactant; the gas `Mole` gets `ContainerPressure = RatedPressure` and `GetStoredMass`/`GetStoredVolume` branch on `IsGas` (`Mole.IsStorable` removed; `Tank.cs:788-812,896-898`). `tanks/<n>/capacity` is then the mass at rated pressure and `fraction` = mass/capacity — both correct. Stock reactions are liquid/solid only. Pressure is not exposed.
+- ⚠️ **Tank population (5651).** `PartTree.GetCandidateMixes` also offers fuel-line donors, so a tank with no engine of its own now fills with the propellant its fuel line brings: new `tanks/<n>` rows, shifted ordinals.
+- ⚠️ **Capsule mass (5666).** `CoreCommandA_Prefab_MediumCapsuleVariantA` gains a 500 kg polyethylene `RadiationShield` (`IInertMass`): `mass/dry`, `mass/total`, `navball/{twr,deltav}`, CoM and MoI shift.
+- ⚠️ **Bodies (5644/5647/5648).** Io, Ganymede, Triton and Pluto load from the shared library as `AtmosphericBody` (`Astronomicals.xml:4303,4364,4708,4755`): `bodies/<id>/class` changes (Triton was `MinorBody`, the others `PlanetaryBody`) and each gains `atmosphere/`. Io and Ganymede are thinner than the flight cutoff, so their computed height clamps to 0 (`PhysicalAtmosphereReference.cs:51`) and flight treats them as vacuum — `atmosphere/present=1` with `height=0`. Triton (≈170 km) and Pluto (≈517 km) give non-zero `environment/{pressure,density,dynamic_pressure}`. Ids, order and parents in both Sol systems are unchanged.
+- ⚠️ **Pluto rotation (5649).** `CelestialSystem.LockToMoon` → `Celestial.LockRotationTo(Charon)` runs while the system builds, before gatOS caches body statics: `bodies/pluto/rotation_rate` goes 0 → ≈1.14e-5 rad/s with a 112.8° tilt, and Charon's elements are now relative to Pluto's equator, so its ecliptic `position`/`velocity` change.
+- ⚠️ **Time (5669/5688/5697).** The game can now set `time/warp` to 1 and `time/auto_warp_active` to 0 by itself (radiation sickness `Vehicle.cs:3166`; space-weather alerts `SpaceWeatherAlerts.cs:190`). `Universe.LimitNextStep` (`:2648`) clips a step at a crew dose threshold — a third reason `time/sim_dt` < warp × dt.
+- ⚠️ **Vessel population (5669).** `Vehicle.KillLethallyDosedCrew` destroys an EVA kitten that reaches 4 Sv (`Universe.DestroyVehicle(…, Kill)`), so `vessels/<id>/` vanishes; the existing despawn prunes cover it.
+- ⚠️ **Solar (5674).** `SolarPanel`/`SolarTracker`/`SolarTrackingExtension` use `Universe.BrightestStar` and `StellarBody.ComputeSunlight` (L/d²_AU) instead of the nearest star at 1/d². Unchanged in the default Sol system (one star, luminosity 1); in multi-star systems `solar/<n>/{produced,sun_aoa,efficiency,occluded,tracker_angle}` and `power/produced` follow the brightest star.
+- ✅ **Modules, decouplers, docking, engines, RCS, power, navball, orbits.** `ModuleList`'s template-id index is built lazily with the same first-wins semantics; `Decoupler`/`DockingPort` only changed `Connectors` to an array; `SolidMotor`, `SolidGrainSegment`, `Battery`, `Generator`, `EngineController`, `ThrusterController`, `PhysicsEnvironment`, `NavBallData`, `FlightComputer`, `Orbit` are byte-identical.
+- 🟡 **Coverage gaps.** Per-kitten radiation dose, sickness and retirement (`KittenRosterEntryData.{AcuteDose,LifetimeDose,DoseRate,Retired}`; thresholds `Radiation.cs:63-69`), environment and orbit dose rates (`Radiation.ComputeDoseRates`, `TryComputeOrbitDoseRates`), part shielding (`RadiationShield.GetTransmission`), star space weather and alerts (`SpaceWeather`, `SpaceWeatherAlerts`, `ParticleEvents`), gas tank pressure (`Mole.ContainerPressure`, `Tank.RatedPressure`).
+
+## 5638 read findings {#5638-findings}
+
+Playbook pass 2026-10-23, `2026.10.10.5554` → `2026.10.19.5638`. The changelog logs only 5603–5637;
+5555–5602 were reviewed from the decomp diff alone. **No reader code change** — every bound member
+resolves with an identical signature; the drifts below are inherited value/population changes.
+
+- ⚠️ **Vessel population after a load (5632/5633).** `CelestialSystem.DeserializeSave` now skips a saved vehicle whose parts were removed or changed (`CelestialSystem.cs:694-720`), returns its crew to the roster, and `Camera.DeserializeSave` falls back to the first vehicle or the home body (`Camera.cs:813-850`), possibly changing `Program.ControlledVehicle`. So `vessels/` can lack ids the save file contains, and the active vessel can differ after load.
+- ⚠️ **`navball/deltav` after a load (5604).** Sequences inserted while restoring a save are pre-marked activated (`SequenceList.cs:367,389`), so `FindActiveSequenceDeltaV()` reports the active stage instead of the next one — a fix of a previously wrong value.
+- ⚠️ **`time/warp` vs `time/sim_dt`.** The new sim-step growth cap (`Universe.cs:1914-1944,2612-2628`) ramps the achieved rate at most ~2× per frame and limits it by solver cost. `time/warp` (`Universe.SimulationSpeed`) is the **requested** factor; `time/sim_dt` is the achieved step. After a large warp jump they disagree for ~15–20 frames.
+- ⚠️ **Solar tracking (5611).** Keyframe tracking panels (`SolarTrackingExtension`) now wrap their angle to one turn and finish retracting, so `animations/<n>` reaches the retracted state. `solar/<n>/tracker_angle` reads the separate `SolarTracker` module, which still accumulates unbounded (`SolarTracker.cs:79`).
+- ⚠️ **Tanks at launch (5631).** Auto-assigned tanks of a launched saved vessel start full (`PartTree.ApplyTankAssignments`).
+- ✅ **Bodies (5621).** Neptune is now `<LoadFromLibrary Id="Neptune" Parent="Sol"/>` with identical parameters; ids, order and parents in both Sol systems are unchanged (179 anchors). The non-default dense system gained interstellar stars and barycenters, which the 5554 multi-star reader already handles.
+- ✅ **Frames/numerics.** `Brutal.Numerics` decomp has zero diff (only the assembly was renamed from `Brutal.Core.Numerics`). `Vehicle`/`FlightComputerNavigation` renamed `Ctrl2Body` → `Helm2Body` (not bound); navball `AttitudeAngles` math is identical.
+- 🟡 **Coverage gaps.** Radiation (5623 — `Radiation.ComputeDoseRate`, `MagnetosphereReference`, star `SpaceWeather`, `CelestialSystem.CosmicRays`; display-only gauges, no stored dose), the active control frame (`FlightComputer.ActiveControlFrame`/`Tnm2Asmb`, `NavBallMarkerData.ThrustDirHelm`), finite-burn planner state, and the keyframe tracker angle have no `/sim` leaf.
+
+## 5554 read findings {#5554-findings}
+
+Playbook pass 2026-10-11, `2026.9.22.5482` → `2026.10.10.5554` (gapless after including the intermediate 5483–5540 changelog). The body catalog needed a code change; the other reader bindings remain intact.
+
+- 🔴 **Multi-star catalog (revs 5493/5515) — fixed.** The old reader enumerated `Celestial` plus one `Universe.WorldSun`, omitting companion stars and the Alpha Centauri `Barycenter`. Worse, `Universe.UpdateWorldSun` now chooses the star nearest the camera (`Universe.cs:134-158`), while `SystemSnapshot` is cached per system, so `system/name` and `system/sun` could freeze an arbitrary companion. `BodyReader.Sample` now enumerates `Celestial`, `StellarBody` and `Barycenter` from `CelestialSystem.All`; `CelestialSystem.GetWorldSun()` (`:586`) supplies the stable first star for both summary fields. This preserves the published **star-named** `system/name` meaning. `OrbitingStar` now has a parent and orbit; independent roots do not. `IParentBody.Children` also contains loaded vehicles/EVA (`CelestialSystem.cs:684-708`), so cached `children` lists retain only child bodies.
+- ⚠️ **Orbital and encounter values.** Companion stars use the existing orbit units and fields; rev 5512's central-mass option can change their periods. Interstellar patched-conic transitions (revs 5494/5510) can add `encounters` rows for another star system, with the same `id`/UT/distance semantics. The expanded warp ladder (rev 5538) appears verbatim in `time/warp_speeds`; the session-fixed cache remains valid.
+- ⚠️ **Throttle readback.** Rev 5497 caps applied manual throttle at the 90%-of-`MaxGLoad` thrust target, subject to the engine minimum. `ctl/throttle` continues to read the requested manual setpoint through `Vehicle.GetManualThrottle()`; `engines/<n>/throttle` reflects the lower applied value. No reader fix or API rename is needed.
+- ⚠️ **New module and storage coverage.** Thermal cores, magnetic scoops and antimatter ram cores (revs 5488/5523/5524) contribute through KSA's existing engine/substance calculations where applicable, but their module-specific state has no dedicated `/sim` row. `Tank.cs:782-864` now filters assigned propellants by `IsMagneticTrap == Substance.RequiresMagneticContainment`; the new magnetic trap tank and antimatter remain ordinary `tanks/<n>` rows when present, but their containment capability has no leaf. These are coverage gaps, not broken existing readings.
+- ✅ **Camera and FX reads.** `camera/target` can now describe any `IParentBody` as `body:<id>`, including stars/barycenters. `slope_roughness_deg` now converts the game's actual tangent value back through `atan` before degrees; the prior direct radians interpretation was wrong. `plumetrail/render/expansion_time` binds the same field, whose game meaning changed to group-fade delay. Other sampled frame and module members stayed compatible.
 
 ## 5482 read findings {#5482-findings}
 
@@ -1339,3 +1383,24 @@ The source audit of all readers, body accessors, sampler and catalog found no ne
 convention. Numerical implementations changed through SIMD; finite-value conventions remain intact.
 
 Full evidence and automated validation: [5438 pass](ksa-assets-and-versions.md#5438-pass).
+
+## 5801 read-surface findings {#5801-findings}
+
+- **Atmosphere bindings moved:** runtime `PhysicalAtmosphere` owns height and conditions; density is
+  derived from gas mixture/temperature. `scale_height` is local sea-level `P/(ρg)`, in metres.
+  `Vehicle.ComputeDynamicPressure()` retains `0.5ρv²`, in Pa. Earth height is now about 173 km.
+- **Resource accounting:** `Habitat : ISubstanceStore` adds food/CO₂ canisters to `mass/propellant`,
+  including EVA cargo; tank/SRB rows no longer reconstruct the full total. Air/Water tanks are
+  ordinary tank rows. No new habitat or crew-condition telemetry was introduced.
+- **Control/TWR:** `IsControllable` includes crew incapacitation/probe-core state; `navball/twr` uses
+  actual net nozzle thrust, and a manual G cap can lower `ctl/throttle` readback after a write.
+- **Serialized data:** atmosphere, IVA meshes, EVA/clutter materials/textures use resolved `.Value`;
+  clutter ecotypes now identify themselves with `Key`. Exhaust roster uses reflected
+  `ModLibrary.AllExhaustTemplates`, keeping unused templates visible.
+- **Identity:** part/subpart IDs follow template IDs/placement keys after variant refactoring; use
+  live `InstanceId` for anchors. Stock part additions/removals can shift module ordinals.
+- **Screen capture/picking:** CPU fallback follows actual packed color format; camera-center spray
+  supplies logical ScreenSize coordinates. Formats and transport schemas stay unchanged.
+
+Evidence and all reviewed clean families: [5801 pass](ksa-assets-and-versions.md#5801-pass).
+[Live checks](../docs/VALIDATION.md#ksa-5801-upgrade) remain pending.

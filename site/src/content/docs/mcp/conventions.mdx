@@ -124,3 +124,11 @@ appear under `resources/list`; parameterized URIs are RFC 6570 templates under
 
 There is no MCP tool, resource, capability, dependency, or coverage mapping for `/sim/display`.
 That surface is an infinite Kitty graphics stream intended for visual TTY sessions.
+
+## KSA 5801 shared telemetry
+
+Vessel resource mass includes habitat food/CO₂ canisters; tank/SRB module rows do not itemize those
+stores. Navball TWR uses actual net thrust. Incapacitated crew without a probe core can lose control,
+and native life-support alerts can interrupt warp. Body atmosphere scale height is the local
+sea-level pressure scale `P/(density × gravity)`; use current environment telemetry at altitude
+instead of extrapolating a global exponential. Existing tool/resource schemas and phases are unchanged.

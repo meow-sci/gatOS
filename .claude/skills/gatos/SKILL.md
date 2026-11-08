@@ -563,3 +563,13 @@ Rules a program must follow:
   takes `id` plus exactly **one** knob (`width`+`height`, `depth`, `roll`/`heading`, `alpha`,
   `brightness`, `image`, or `value` for visibility) — plus the `paint_stickers` runtime feature
   document. Images still upload through `gatos.paint_texture`.
+
+### KSA 5801 compatibility notes
+
+- Re-check `controllable` during a flight: incapacitated crew without a probe core can lose control.
+- `mass/propellant` includes habitat food/CO₂ canisters; tank/SRB totals no longer reconstruct it.
+  `debug/refill_fuel` refills habitat supplies too, except EVA carry supplies.
+- `navball/twr` uses actual thrust (zero with engines off); acceleration limiting can reduce engine
+  throttle below the manual setting.
+- Atmosphere profiles are layered; `scale_height` is the local sea-level `P₀/(ρ₀g₀)`, in metres.
+  Use sampled environment values instead of extrapolating an old exponential model.

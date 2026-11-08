@@ -1,14 +1,14 @@
 namespace gatOS.Paint;
 
-/// <summary>Humble-Arteest-compatible 7:7:7 sRGB packing in StateBitFlag bits 11..31.</summary>
+/// <summary>6:6:6 sRGB packing in StateBitFlag bits 13..30.</summary>
 public static class PaintBits
 {
     /// <summary>The first game-unused bit at the audited KSA baseline.</summary>
-    public const int Shift = 11;
+    public const int Shift = 13;
     /// <summary>Bits per colour channel.</summary>
-    public const int ChannelBits = 7;
+    public const int ChannelBits = 6;
     /// <summary>Largest encoded channel value.</summary>
-    public const int ChannelMax = 127;
+    public const int ChannelMax = 63;
 
     /// <summary>Encodes a validated colour; all-zero is advanced to one because zero means unpainted.</summary>
     public static int Encode(PaintColor color)
@@ -17,7 +17,7 @@ public static class PaintBits
         var r = Quantize(color.R);
         var g = Quantize(color.G);
         var b = Quantize(color.B);
-        var packed = (r << 14) | (g << 7) | b;
+        var packed = (r << 12) | (g << 6) | b;
         if (packed == 0) packed = 1;
         return unchecked((int)(packed << Shift));
     }
@@ -25,10 +25,10 @@ public static class PaintBits
     /// <summary>Decodes the effective quantized sRGB colour.</summary>
     public static PaintColor Decode(int bits)
     {
-        var packed = unchecked((uint)bits) >> Shift;
+        var packed = (unchecked((uint)bits) >> Shift) & 0x3FFFFu;
         return new PaintColor(
-            ((packed >> 14) & ChannelMax) / (double)ChannelMax,
-            ((packed >> 7) & ChannelMax) / (double)ChannelMax,
+            ((packed >> 12) & ChannelMax) / (double)ChannelMax,
+            ((packed >> 6) & ChannelMax) / (double)ChannelMax,
             (packed & ChannelMax) / (double)ChannelMax);
     }
 

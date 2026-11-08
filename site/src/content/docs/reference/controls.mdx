@@ -32,6 +32,14 @@ pitch-up, `+z` yaw-right. Both require RCS mode `Enabled`; KSA clears their latc
 camera-mode switches, ImGui keyboard focus, vessel switch, and warp above 30×. Full manual rotation also
 needs manual attitude mode because automatic attitude strips those bits.
 
+`ctl/throttle` reads the requested setpoint. Since KSA 5554, the flight computer can reduce actual
+engine throttle to respect the vessel's g-force limit; inspect `engines/<n>/throttle` for the applied
+command. Auto burns stop when active engines exhaust propellant; completion/exhaustion resets warp
+to 1× and advances the planned burn. The burn command still takes UT plus a CCI delta-v vector.
+Since KSA 5638, if the active stage runs dry and a later stage exists, the burn is not ended: warp
+returns to 1× and the burn waits until you stage (`ctl/stage`). Burns, like attitude holds, steer the
+net-thrust axis while thrusting.
+
 ## Command families
 
 `POST /v1/command` and MQTT `gatos/command` use logical action keys. The key families are:
@@ -67,3 +75,7 @@ takes target ID plus part ID, offset, Euler rotation, and lock flag; `debug.weld
 and lock. `audio.play` accepts clip token plus start/end ms, volume, loop, pan, pitch, and group. Camera
 and playback controls are authority-exempt but respect their feature gates. Prefer leaf writes for shell
 work; use the logical envelope when the caller is not naturally filesystem-shaped.
+
+KSA 5801 can further reduce actual engine throttle for its acceleration limit, and the manual G cap can lower
+`ctl/throttle` readback below the last write. Watch `engines/<n>/throttle`, acceleration and `navball/twr` when verifying
+a burn. Life-support warnings and crew incapacitation can also drop warp or remove controllability.

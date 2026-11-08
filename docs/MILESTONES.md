@@ -5,6 +5,23 @@ Summaries and current status table live in [AGENTS.md](../AGENTS.md); this file 
 
 ---
 
+## KSA compatibility through 5801 (2026-11-08)
+
+This branch started at audited `2026.9.22.5482`. The compatibility-only changes from the existing
+5554 (`31b3dee`), 5638 (`c036a3d`) and 5707 (`4003c49`) passes were adopted without the other
+branch's packaging changes. Their historical reports remain in the scope catalog; this session
+validates the resulting implementation against `2026.11.10.5801`. Full solution build: zero warnings
+and errors. Tests: **1652 passed / 12 skipped / 0 failed**; shipping-DLL member resolution:
+**479/479 types and 1101/1101 members**. The docs site builds all 123 pages.
+
+The 5801 pass migrates the new serialized-data references and layered physical-atmosphere API,
+repairs compiler-blind paint/capture/picker coupling, and retains the optimized-JIT inline guard
+and compute-tessellation range fix introduced in the earlier passes. Evidence and final validation:
+[5801 pass](../scope/ksa-assets-and-versions.md#5801-pass). Flight, native GPU rendering and actual
+reflection-object behavior remain [pending live checks](VALIDATION.md#ksa-5801-upgrade).
+
+---
+
 ## M0 — Repository scaffold: DONE
 
 The solution, all 11 projects, shared build config, the logging shim, `GatOsPaths`, the vendored
@@ -721,7 +738,7 @@ anchor vehicle via `ResolveVehicle` from the command `Token`, the entry id trave
 `OnAfterUi` and thug_life via `UpdateThugLife()` from `OnBeforeUi`, tears all cheats down via
 `TeardownGameCheats`, and adds a "Vessel parts" telemetry menu toggle; `TelemetrySampler` projects
 `ThugLife = _thugLife.Snapshot()`. `gatOS.GameMod.csproj` gained `Brutal.Concurrency` (for
-`JobSystems.VehicleSolver.Wait()`) and the `thug_life` render refs `Brutal.Core.Memory`/`Brutal.Vulkan`/
+`JobSystems.VehicleSolver.Wait()`) and the `thug_life` render refs `Brutal.Core.Memory` (now `Brutal.Memory`)/`Brutal.Vulkan`/
 `Brutal.Vulkan.Abstractions`/`Brutal.Vulkan.Vma`/`Planet.Render.Core` (all `<Private>false</Private>`,
 KSA-guarded), and set `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`.
 
@@ -991,7 +1008,7 @@ per-biome materials, procedural modifiers, ground clutter/ecotypes, BVH debug an
 
 **Plan-vs-code deviations** (the code won, and the docs record them for the next break-check):
 `ClearPlumeTrails` and `PlanetRenderer.Wireframe` are **instance**, not static; `CloudTypes` hangs off
-`layer.VolumetricCloud`; `PlanetUbo.TanMeanSlopeRoughnessRadians` stores plain radians despite the name.
+`layer.VolumetricCloud`; `PlanetUbo.TanMeanSlopeRoughness` stores the tangent of the slope angle since KSA 5554; gatOS uses tan/atan around its degree-valued leaf. The older editor treated the previous `TanMeanSlopeRoughnessRadians` field as radians.
 Catalog: `SPEC_9P_FILESYSTEM.md` §3.7 + §5.1; `docs/KSA_INTEGRATION_MATRIX.md` (FX editors);
 `scope/ksa-{write,read}-surface.md#fx-editors`, `scope/ksa-runtime-coupling.md#fx-accessors`.
 **Pending: the in-game pass** (18-item checklist in `docs/VALIDATION.md`) — the reflected handles, the

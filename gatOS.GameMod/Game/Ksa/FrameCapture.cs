@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Brutal;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
@@ -26,10 +25,10 @@ namespace gatOS.GameMod.Game.Ksa;
 ///     the engine's in-flight frames) corrupts the device and crashes the game; the engine authors
 ///     prescribed the in-band path.</para>
 ///     <para><b>GPU downscale + convert (the P1 path).</b> A <c>vkCmdBlitImage</c> (linear filter)
-///     resamples the full-resolution half-float scene into a small per-slot
+///     resamples the full-resolution floating-point scene into a small per-slot
 ///     <c>B8G8R8A8_UNORM</c> scratch image — one GPU op that does the downscale, the float→byte
 ///     conversion, and the [0,1] clamp (UNORM conversion clamps) — and only the <i>small</i> image is
-///     copied to host memory (<c>dstW×dstH×4</c> bytes instead of <c>srcW×srcH×8</c>). Readback then
+///     copied to host memory (<c>dstW×dstH×4</c> bytes instead of a full-size image). Readback then
 ///     is a single bulk span hand-off with <b>zero per-pixel CPU work</b>. The previous full-frame
 ///     variant read the whole 8 B/px image back and converted per pixel on the render thread —
 ///     30–80 ms per captured frame, the single largest cause of the in-game fps collapse.</para>
@@ -57,13 +56,13 @@ internal sealed class FrameCapture : IDisposable
     {
         Undecided = 0,
         GpuBlit,    // blit-downscale into a small scratch image; readback is a bulk memcpy
-        CpuFullRes, // legacy: full-res 8 B/px copy + per-pixel CPU downscale/convert (fallback)
+        CpuFullRes, // full-res copy + per-pixel CPU downscale/convert (fallback)
     }
 
     // Per-slot ring resources (BufferEx/ImageEx are value types; validity tracked with the bool
     // flags). In GpuBlit mode the staging buffer holds the SMALL converted image (dstW×dstH×4) and
     // _scratch is its blit target; in CpuFullRes mode the staging holds the FULL offscreen image
-    // (srcW×srcH×8) and the downscale happens on the CPU at readback.
+    // (srcW×srcH×bytes-per-pixel) and the downscale happens on the CPU at readback.
     private BufferEx[] _staging = [];
     private bool[] _hasStaging = [];
     // Each staging buffer is mapped ONCE at creation and kept mapped for its lifetime (the engine's own
@@ -77,10 +76,13 @@ internal sealed class FrameCapture : IDisposable
     private int[] _srcH = [];
     private int[] _dstW = [];   // downscale target recorded for the slot's pending copy
     private int[] _dstH = [];
+    private CaptureMode[] _slotMode = []; // pending and allocated mode, tracked per fence-protected slot
+    private ScenePixelConverter.Format[] _slotFormat = [];
     private bool[] _pending = []; // a copy was recorded into this slot and not yet read back
     private int _slots;           // == MaxFramesInFlight once initialized (0 before)
 
-    private CaptureMode _mode; // decided on the first record via a one-time format-feature query
+    private CaptureMode _mode; // re-probed when the source image format changes
+    private VkFormat _modeFormat;
     private byte[] _convert = [];
     private long _lastCaptureTs; // Stopwatch ticks of the last recorded capture (FPS throttle)
     private bool _disposed;
@@ -113,14 +115,14 @@ internal sealed class FrameCapture : IDisposable
                + "Allocator.CreateBuffer/CreateImage, CommandBufferEx.TransitionImages2 + "
                + "ImageBarrierInfo.Presets + ImageTransition, CommandBuffer.BlitImage, "
                + "CommandBuffer.CopyImageToBuffer, BufferEx.Map, PhysicalDevice.GetFormatProperties",
-        SourceFile = "KSA/Program.cs:484,1523 / KSA/IViewport.cs / KSA/ViewportBase.cs / KSA.Rendering/ViewportRenderSurface.cs / KSA.Rendering/RenderTarget.cs:36,48",
-        Verified = "2026-09-25", GameVersion = "2026.9.22.5482", Risk = ChurnRisk.Medium,
+        SourceFile = "KSA/Program.cs:227,566,1636 / KSA/IViewport.cs / KSA/ViewportBase.cs / KSA.Rendering/ViewportRenderSurface.cs / KSA.Rendering/RenderTarget.cs",
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Medium,
         Notes = "In-band GPU downscale capture (perf plan P1): barrier offscreen->TransferSrc + scratch "
                 + "Undefined->TransferDst, BlitImage(offscreen->B8G8R8A8 scratch, LINEAR — downscale + "
                 + "float->UNORM clamp in one op), CopyImageToBuffer(small scratch->host), restore "
                 + "offscreen to SampledReadVfc. All layout moves use the engine's OWN sync2 "
                 + "TransitionImages2 + ImageBarrierInfo.Presets (no sync1/sync2 mixing). Blit support is "
-                + "format-feature-queried once; the miss falls back to the previous full-frame copy + "
+                + "format-feature-queried for each source format; the miss falls back to the previous full-frame copy + "
                 + "CPU convert. Deferred readback via frames-in-flight reuse (no fence wait). "
                 + "5348: the offscreen colour + barrier path is verified unchanged (KSA.Rendering/"
                 + "RenderTarget.cs is byte-identical; Viewport.OffscreenTarget moved to :58). NEW "
@@ -132,7 +134,7 @@ internal sealed class FrameCapture : IDisposable
             + " 5482: line moves only (MainViewport :484, AttachSharedTargets :1523); RenderTarget.cs, ViewportBase and "
             + "ViewportRenderSurface are byte-identical and Renderer.MaxFramesInFlight is still 2 (Core/Renderer.cs:28) — "
             + "rev 5443's present-wait is a CPU wait in PrepareFrame, not a change to the frame-slot/fence reuse the "
-            + "deferred readback relies on.")]
+            + "deferred readback relies on. 5801: source is B10G11R11UfloatPack32; the CPU fallback decodes its actual format, and each ring slot retains its original mode and format across source-format changes.")]
     public void MaybeRecord(Program program, CommandBuffer cb, DisplaySurface surface)
     {
         var settings = surface.Settings;
@@ -156,9 +158,10 @@ internal sealed class FrameCapture : IDisposable
         if (srcExtent.Width <= 0 || srcExtent.Height <= 0)
             return;
 
-        if (_mode == CaptureMode.Undecided)
+        if (_mode == CaptureMode.Undecided || _modeFormat != color.Format)
         {
             _mode = DetectMode(renderer.PhysicalDevice, color.Format);
+            _modeFormat = color.Format;
             Trace($"capture mode: {_mode} (offscreen format {color.Format})");
             // Surface the decision in the main log (GP6): a driver silently missing blit support
             // would otherwise eat 30-80 ms per captured frame on the render thread unnoticed.
@@ -169,18 +172,21 @@ internal sealed class FrameCapture : IDisposable
                 ModLog.Log.Info("gatOS display capture: GPU blit downscale active.");
         }
 
+        // Fail before recording any GPU copy if this CPU fallback cannot interpret the format.
+        var cpuFormat = _mode == CaptureMode.CpuFullRes ? ToCpuFormat(color.Format) : default;
+
         // Clamp the downscale target to the source so we only ever shrink.
         var dstW = Math.Clamp(settings.Width, 1, srcExtent.Width);
         var dstH = Math.Clamp(settings.Height, 1, srcExtent.Height);
 
         using (surface.CaptureStat.Measure()) // render-thread cost: record + the deferred copy hand-off
             RecordInto(renderer.Allocator, cb, program.ResourceFrameIndex, renderer.MaxFramesInFlight,
-                color.Image, srcExtent.Width, srcExtent.Height, dstW, dstH, surface);
+                color.Image, srcExtent.Width, srcExtent.Height, dstW, dstH, cpuFormat, surface);
         _lastCaptureTs = now;
     }
 
     /// <summary>
-    ///     One-time capability probe: the blit path needs BLIT_SRC + linear filtering on the offscreen
+    ///     Per-source-format capability probe: the blit path needs BLIT_SRC + linear filtering on the offscreen
     ///     format and BLIT_DST on <see cref="StreamFormat"/> (universal on desktop GPUs; the query
     ///     keeps a correctness net under exotic drivers).
     /// </summary>
@@ -195,11 +201,18 @@ internal sealed class FrameCapture : IDisposable
             : CaptureMode.CpuFullRes;
     }
 
+    private static ScenePixelConverter.Format ToCpuFormat(VkFormat format) => format switch
+    {
+        VkFormat.B10G11R11UfloatPack32 => ScenePixelConverter.Format.PackedB10G11R11Ufloat,
+        VkFormat.R16G16B16A16SFloat => ScenePixelConverter.Format.Rgba16Sfloat,
+        _ => throw new NotSupportedException($"Unsupported CPU capture source format: {format}"),
+    };
+
     // Generic on the allocator: the concrete KSA allocator type lives in an assembly gatOS does not
     // reference directly (only its Brutal.VulkanApi.Abstractions interfaces are nameable here), so the
     // type is reached by inference + these interface constraints rather than by name.
     private void RecordInto<TAllocator>(TAllocator allocator, CommandBuffer cb, int idx, int framesInFlight,
-        VkImage srcImage, int srcW, int srcH, int dstW, int dstH, DisplaySurface surface)
+        VkImage srcImage, int srcW, int srcH, int dstW, int dstH, ScenePixelConverter.Format cpuFormat, DisplaySurface surface)
         where TAllocator : IBufferAllocator, IImageAllocator
     {
         EnsureArrays(framesInFlight);
@@ -223,10 +236,12 @@ internal sealed class FrameCapture : IDisposable
         }
         else
         {
-            EnsureCpuSlot(allocator, idx, srcW, srcH);
+            EnsureCpuSlot(allocator, idx, srcW, srcH, cpuFormat);
             RecordFullResCopy(cb, idx, srcImage, srcW, srcH);
         }
 
+        _slotMode[idx] = _mode;
+        _slotFormat[idx] = cpuFormat;
         _srcW[idx] = srcW;
         _srcH[idx] = srcH;
         _dstW[idx] = dstW;
@@ -262,6 +277,8 @@ internal sealed class FrameCapture : IDisposable
         _srcH = new int[_slots];
         _dstW = new int[_slots];
         _dstH = new int[_slots];
+        _slotMode = new CaptureMode[_slots];
+        _slotFormat = new ScenePixelConverter.Format[_slots];
         _pending = new bool[_slots];
     }
 
@@ -269,7 +286,8 @@ internal sealed class FrameCapture : IDisposable
     private void EnsureBlitSlot<TAllocator>(TAllocator allocator, int idx, int dstW, int dstH)
         where TAllocator : IBufferAllocator, IImageAllocator
     {
-        if (_hasStaging[idx] && _sizedW[idx] == dstW && _sizedH[idx] == dstH)
+        if (_hasStaging[idx] && _slotMode[idx] == CaptureMode.GpuBlit
+            && _sizedW[idx] == dstW && _sizedH[idx] == dstH)
             return; // already sized for this stream resolution
 
         FreeSlot(idx);
@@ -296,18 +314,20 @@ internal sealed class FrameCapture : IDisposable
         Trace($"slot {idx} blit resources sized to {dstW}x{dstH} ({(long)dstW * dstH * 4L} B staging)");
     }
 
-    /// <summary>CPU-fallback mode: a full-resolution 8 B/px host staging buffer, keyed on the src dims.</summary>
-    private void EnsureCpuSlot<TAllocator>(TAllocator allocator, int idx, int srcW, int srcH)
+    /// <summary>CPU fallback: a full-resolution host buffer keyed on source dimensions and format.</summary>
+    private void EnsureCpuSlot<TAllocator>(TAllocator allocator, int idx, int srcW, int srcH, ScenePixelConverter.Format format)
         where TAllocator : IBufferAllocator
     {
-        if (_hasStaging[idx] && _sizedW[idx] == srcW && _sizedH[idx] == srcH)
+        if (_hasStaging[idx] && _slotMode[idx] == CaptureMode.CpuFullRes && _slotFormat[idx] == format
+            && _sizedW[idx] == srcW && _sizedH[idx] == srcH)
             return; // already sized for this offscreen resolution
 
         FreeSlot(idx);
-        CreateStaging(allocator, idx, (long)srcW * srcH * 8L); // R16G16B16A16_SFLOAT = 8 bytes/pixel
+        var bytes = (long)srcW * srcH * ScenePixelConverter.BytesPerPixel(format);
+        CreateStaging(allocator, idx, bytes);
         _sizedW[idx] = srcW;
         _sizedH[idx] = srcH;
-        Trace($"slot {idx} staging sized to {srcW}x{srcH} ({(long)srcW * srcH * 8L} B)");
+        Trace($"slot {idx} staging sized to {srcW}x{srcH} ({bytes} B)");
     }
 
     private void CreateStaging<TAllocator>(TAllocator allocator, int idx, long bytes)
@@ -425,14 +445,14 @@ internal sealed class FrameCapture : IDisposable
     ///     Reads the slot's persistent host mapping (its copy is complete by the frames-in-flight
     ///     contract) and submits BGRA8 bytes to the surface. Blit mode: the staging already holds the
     ///     downscaled BGRA8 image — one bulk span hand-off, no per-pixel work. CPU mode: nearest-
-    ///     neighbour downscale + half-float→BGRA8 convert (the pre-P1 path, kept as the fallback).
+    ///     neighbour downscale + source-format→BGRA8 conversion.
     /// </summary>
     private void Readback(int idx, DisplaySurface surface)
     {
         var dstW = _dstW[idx];
         var dstH = _dstH[idx];
 
-        if (_mode == CaptureMode.GpuBlit)
+        if (_slotMode[idx] == CaptureMode.GpuBlit)
         {
             var bytes = dstW * dstH * 4;
             surface.SubmitFrame(dstW, dstH, _mapped[idx].AsSpan<byte>()[..bytes]);
@@ -444,23 +464,9 @@ internal sealed class FrameCapture : IDisposable
             if (_convert.Length != dstW * dstH * 4)
                 _convert = new byte[dstW * dstH * 4];
 
-            // Host-coherent: the completed GPU copy is already visible through the persistent mapping.
-            var halves = MemoryMarshal.Cast<byte, Half>(_mapped[idx].AsSpan<byte>());
-            for (var y = 0; y < dstH; y++)
-            {
-                var sy = y * srcH / dstH;
-                var srcRow = sy * srcW;
-                var dstRow = y * dstW;
-                for (var x = 0; x < dstW; x++)
-                {
-                    var s = (srcRow + x * srcW / dstW) * 4; // half index of the source RGBA pixel
-                    var o = (dstRow + x) * 4;
-                    _convert[o] = ToByte((float)halves[s + 2]);     // B
-                    _convert[o + 1] = ToByte((float)halves[s + 1]); // G
-                    _convert[o + 2] = ToByte((float)halves[s]);     // R
-                    _convert[o + 3] = 255;                          // A
-                }
-            }
+            // The slot retains the format used when its copy was recorded, even after a format change.
+            ScenePixelConverter.Convert(_mapped[idx].AsSpan<byte>(), srcW, srcH, _convert,
+                dstW, dstH, _slotFormat[idx]);
 
             surface.SubmitFrame(dstW, dstH, _convert);
         }
@@ -471,9 +477,6 @@ internal sealed class FrameCapture : IDisposable
             Trace($"first readback delivered (slot {idx}, {_mode}, -> {dstW}x{dstH})");
         }
     }
-
-    /// <summary>Clamps an HDR channel to [0,1] and quantizes to a byte.</summary>
-    private static byte ToByte(float v) => (byte)(Math.Clamp(v, 0f, 1f) * 255f + 0.5f);
 
     /// <summary>
     ///     Appends one flushed line to <c>&lt;LogsDir&gt;/display-capture.log</c>. Crash-resilient

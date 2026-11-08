@@ -86,7 +86,7 @@ internal sealed class FaceFxManager
             + "GameSettings.Current.Graphics.Particles",
         SourceFile = "KSA.Rendering.Particles/ParticleSystem.cs / ParticleEmitter.cs / "
             + "ParticleEmitterReference.cs / KSA/Vehicle.cs / KSA/GameSettings.cs",
-        Verified = "2026-09-14", GameVersion = "2026.9.10.5438", Risk = ChurnRisk.Medium,
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Medium,
         Notes = "The ParticleEmitterDebugEditor.Spawn path: pool Get + InitializeEmitter with an "
             + "in-memory reference. Burst mode self-retires (slot returns to the pool once every "
             + "particle decays), so only Endless could leak — and no profile uses it. LocalOffset "
@@ -95,7 +95,7 @@ internal sealed class FaceFxManager
             + "Drag are native atmosphere-dependent particle fields; at pressures below 100 Pa KSA "
             + "uses full local gravity. With Graphics.Particles off, UpdateEmitters never runs and an "
             + "acquired slot would leak — hence the spawn-time gate. MaxParticles ≥ 4: the getter divides "
-            + "by ParticleQuality.")]
+            + "by ParticleQuality." + " 5801: in-memory particle mesh DataReference must populate both Ref and resolved Value.")]
     internal CommandResult Spawn(Vehicle vehicle, string profile, double scale, double3? offsetAsmb)
     {
         if (!FaceFxRules.TryParseProfile(profile, out var canonical))
@@ -109,13 +109,14 @@ internal sealed class FaceFxManager
             return new CommandResult(CommandOutcome.Busy,
                 $"fx cap reached ({MaxLive} live effects); wait for bursts to finish or write clear");
 
+        // Resolve the mesh before acquiring a pool slot, so a missing game asset cannot leak one.
+        var reference = BuildProfile(canonical, (float)scale);
         var particleSystem = Program.Instance.ParticleSystem;
         if (!particleSystem.EmitterPool.Get(1, out var emitters) || emitters is not [{ } emitter])
             return new CommandResult(CommandOutcome.Busy,
                 "the game's particle pool has no free emitters; try again shortly");
 
-        var s = (float)scale;
-        particleSystem.InitializeEmitter(emitter, BuildProfile(canonical, s));
+        particleSystem.InitializeEmitter(emitter, reference);
 
         var anchor = offsetAsmb ?? (vehicle is KittenEva ? KittenFaceAsmb : double3.Zero);
         emitter.LocalOffset = float4x4.CreateTranslation(float3.Pack(anchor));
@@ -171,6 +172,9 @@ internal sealed class FaceFxManager
     ///     <c>15,11,6</c>). <paramref name="scale"/> multiplies size, emission radius and velocity, so
     ///     one knob scales the whole effect without changing its character.
     /// </summary>
+    private static DataReference<ParticleMeshReference> MeshReference(string id)
+        => new() { Ref = id, Value = ModLibrary.Get<ParticleMeshReference>(id) };
+
     private static ParticleEmitterReference BuildProfile(string profile, float scale) => profile switch
     {
         // Confetti: flat Plane chips, wide hue spread, tumbling fast, settling at 12% local gravity at
@@ -178,7 +182,7 @@ internal sealed class FaceFxManager
         "party" => new ParticleEmitterReference
         {
             MaxParticles = new IntegerReference(96),
-            Mesh = new ParticleMeshReference { Id = "Plane" },
+            Mesh = MeshReference("Plane"),
             Renderer = ParticleEmitterReference.ParticleRenderer.SimpleColor,
             SpawnMode = EmitterSpawnMode.Burst,
             SpawnRate = new FloatReference(96f),
@@ -210,7 +214,7 @@ internal sealed class FaceFxManager
         "sparkle" => new ParticleEmitterReference
         {
             MaxParticles = new IntegerReference(64),
-            Mesh = new ParticleMeshReference { Id = "ParticleSphere" },
+            Mesh = MeshReference("ParticleSphere"),
             Renderer = ParticleEmitterReference.ParticleRenderer.SimpleColor,
             SpawnMode = EmitterSpawnMode.Burst,
             SpawnRate = new FloatReference(64f),
@@ -240,7 +244,7 @@ internal sealed class FaceFxManager
         "danger" => new ParticleEmitterReference
         {
             MaxParticles = new IntegerReference(72),
-            Mesh = new ParticleMeshReference { Id = "ParticleSphere" },
+            Mesh = MeshReference("ParticleSphere"),
             Renderer = ParticleEmitterReference.ParticleRenderer.SimpleColor,
             SpawnMode = EmitterSpawnMode.Burst,
             SpawnRate = new FloatReference(72f),
@@ -272,7 +276,7 @@ internal sealed class FaceFxManager
         _ => new ParticleEmitterReference
         {
             MaxParticles = new IntegerReference(48),
-            Mesh = new ParticleMeshReference { Id = "ParticleSphere" },
+            Mesh = MeshReference("ParticleSphere"),
             Renderer = ParticleEmitterReference.ParticleRenderer.SimpleColor,
             SpawnMode = EmitterSpawnMode.Burst,
             SpawnRate = new FloatReference(48f),

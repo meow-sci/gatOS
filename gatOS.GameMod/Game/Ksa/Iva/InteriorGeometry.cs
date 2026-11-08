@@ -63,17 +63,17 @@ internal static class InteriorGeometry
     /// </summary>
     [KsaAnchor("Vehicle.Parts.Parts; Part.{SubParts,InstanceId,Modules,MatrixAsmb2VehicleAsmb,"
             + "PositionVehicleAsmb}; ModuleList.Get<PartModelModule>(); PartModelModule.PartModel; "
-            + "PartModel.Template; PartModelModule.Template.{Internal,RayTracing,Mesh}; "
+            + "PartModel.Template; PartModelModule.Template.{Internal,RayTracing,Mesh.Value}; "
             + "PartModelModule.RaytracingMode.ShadowProxy; MeshReference.PositionCompare; "
             + "IVASeat.PositionAsmb; double3.Transform(double3,double4x4)",
         SourceFile = "KSA/Part.cs / KSA/PartModelModule.cs / KSA/PartModel.cs / KSA/MeshReference.cs "
-            + "/ KSA/IVASeat.cs", Verified = "2026-07-24", GameVersion = "2026.7.9.5018",
+            + "/ KSA/IVASeat.cs", Verified = "2026-11-08", GameVersion = "2026.11.10.5801",
         Risk = ChurnRisk.Medium,
         Notes = "The IVA interior collision-mesh walk. Template.Internal is the interior classifier "
             + "(PartModel.cs gates internal meshes on viewport.Mode == CameraMode.IVA, the same flag "
             + "the always_render_iva cheat flips). PositionCompare is a de-indexed double3[] triangle "
             + "soup in part-local coordinates, retained by KSA for Part.RayCastEgoSubPart, so it is "
-            + "never null-but-loaded. Read-only: this NEVER mutates a part.")]
+            + "never null-but-loaded. Read-only: this NEVER mutates a part." + " 5801: mesh uses resolved DataReference.Value.")]
     public static Result Build(Vehicle vehicle, IReadOnlySet<uint> excluded, bool doubleSided)
     {
         var vertices = new List<Vector3>(4096);
@@ -113,7 +113,7 @@ internal static class InteriorGeometry
         // ShadowProxy shells are ray-blocking stand-ins, not surfaces — they would wall the cabin off.
         if (template.RayTracing == PartModelModule.RaytracingMode.ShadowProxy)
             return false;
-        if (template.Mesh?.PositionCompare is not { Length: >= 3 } soup)
+        if (template.Mesh?.Value?.PositionCompare is not { Length: >= 3 } soup)
             return false;
 
         var toVehicle = part.MatrixAsmb2VehicleAsmb;

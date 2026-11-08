@@ -220,6 +220,26 @@ range edits reach the distant-planet sphere only when it is rebuilt. A part-pain
 disarms paint (`degraded` plus the error text), like a shader fault. Schemas, names and phases are
 unchanged.
 
+**KSA 5554 behavior notes:** celestial lists include all fixed/orbiting stars and barycenters;
+`class` remains a string and now includes `Barycenter`. Parent/children/orbit records describe
+multiple star systems; children exclude vessels. `system.name` and `system.sun` keep the stable
+primary star id, independent of camera lighting. Camera `body:` references accept these same bodies
+for follow/aim/Cartesian placement; geodetic placement requires a planet/moon and rejects stars or
+barycenters with `EOPNOTSUPP`. Manual throttle remains a requested setpoint; the game may cap applied
+engine throttle at its g-force limit. Auto burns now stop on propellant exhaustion and reset warp
+on completion. FX `render/expansion_time` delays grouped-trail lifetime fading, while radius growth
+uses exhaust entrainment; terrain `slope_roughness_deg` remains degrees with tan/atan conversion.
+No tool names, argument shapes, ranges or command phases changed.
+
+**KSA 5707 behavior notes:** `render_fx_control` terrain `tessellation/range_m` is renderer-wide under
+KSA's default compute tessellation: a `set` on any body changes the range every body is drawn with,
+read-back returns that shared value, and `reset` of a body that changed it restores the shared range
+(a degraded `fx.terrain_tess_range` returns `EOPNOTSUPP` after storing the per-body value). The game can
+now reset time warp to `1` by itself (crew radiation sickness, space-weather alerts) and end a step early
+at a crew dose threshold. Io, Ganymede, Triton and Pluto are atmospheric bodies (Io/Ganymede with atmosphere
+height `0`, vacuum for flight); Pluto rotates. A gas tank's `capacity` is the gas mass at its rated
+pressure. Tool names, argument shapes, ranges and command phases are unchanged.
+
 The fields above define the outer v1 wire envelopes; the discriminator branches in §5.1 define the
 legal operation-specific payloads. There is no untyped `control` patch object or `/sim` path payload.
 The action catalog validates field arity, range, unit, gate, and phase. CCI vectors/quaternions retain
@@ -517,3 +537,16 @@ When changing gatOS, update in the same work item:
 
 The code remains authoritative. The four transport projections and both specifications must never
 disagree.
+
+### KSA 5801 shared-value changes
+
+The existing vessel/body reads retain their schemas. Vessel `PropellantMass` now also includes
+habitat food/CO₂ canisters; module tank/SRB rows do not itemize those habitat stores. Navball TWR is
+actual produced thrust divided by local weight. Body atmosphere scale height is the local sea-level
+pressure scale height `P₀/(ρ₀g₀)`, since the new layered profile has no global exponential constant.
+Crew incapacitation can remove controllability without a probe core, and life-support alerts can
+force warp down. `gatos.debug_control` operation `refill_fuel` also refills habitat supplies, except
+EVA carry stores. Command envelopes, phases and gates are unchanged.
+
+Part-paint inputs keep normalized sRGB values; the rendered part color is quantized to 6 bits per
+channel on KSA 5801 to preserve the stock habitat highlight flags.

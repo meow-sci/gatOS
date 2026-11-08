@@ -196,8 +196,8 @@ vessel). Directories marked *(detail)* require `telemetry_vessel_detail=true`; *
 | Path | A | Format | Meaning |
 |---|---|---|---|
 | `time/ut` | S | scalar | Universal sim time, seconds. |
-| `time/warp` | S | scalar | Current time-warp factor (1 = realtime). |
-| `time/sim_dt` | S | scalar | Sim seconds advanced by the last tick; `0` ⇒ effectively paused. |
+| `time/warp` | S | scalar | Current (requested) time-warp factor (1 = realtime). Since KSA `2026.10.19.5638` the achieved rate ramps toward it (the sim step grows at most ~2× per frame and is limited by solver cost), so right after a large warp change `time/sim_dt` — the step actually taken — lags this value for ~15–20 frames. Since KSA `2026.10.25.5707` the **game itself** can drop this to `1` (and clear `time/auto_warp`) with no command: when a crew member reaches radiation sickness (1 Sv acute dose) or a major space-weather alert fires near a crewed vessel. |
+| `time/sim_dt` | S | scalar | Sim seconds advanced by the last tick; `0` ⇒ effectively paused. Can be smaller than warp × frame time: the growth cap (above), solver cost, and — since KSA `2026.10.25.5707` — a clamp that ends a step just past the moment a crew member's radiation dose crosses a threshold. |
 | `time/warp_speeds` | S | `f f f …` | The discrete warp factors the game offers. |
 | `time/auto_warp` | S | `0` or `1 <ut>` | Auto-warp-to-time active flag + target ut. |
 | `time/alarm` | St | scalar | **Blocking**: write a target `ut`; the read parks until sim time reaches it, then returns the reached ut. The warp-correct "sleep until". |
@@ -206,17 +206,23 @@ vessel). Directories marked *(detail)* require `telemetry_vessel_detail=true`; *
 
 | Path | A | Format | Meaning |
 |---|---|---|---|
-| `system/name` | S | string | System name (named after its star). |
+| `system/name` | S | string | System name (the stable primary star id, retained for compatibility). |
 | `system/home` | S | string | Home body id. |
-| `system/sun` | S | string | Primary star id. |
+| `system/sun` | S | string | Stable primary star id; does not change when the camera moves near another star. |
 
 ### 3.3 `/bodies/<id>` *(bodies)* — celestial catalog
+
+Includes every planet, moon, fixed or orbiting star, and barycenter in the loaded system. A
+barycenter has class `Barycenter`, zero surface radius, and no atmosphere/ocean; its mass and μ
+describe the combined system. Fixed stars and barycenters are independent roots with no parent or
+orbit. Orbiting stars carry their own parent/orbit. Children list bodies only, never runtime vessels.
+Unbounded sphere-of-influence radii use the normal finite-number sentinel `0`.
 
 | Path | A | Format | Meaning / units |
 |---|---|---|---|
 | `bodies/<id>/id` | S | string | Body id. |
-| `bodies/<id>/class` | S | string | `Planet`, `Moon`, `Star`, … |
-| `bodies/<id>/parent` | S | string | Parent body id (empty for the root star). |
+| `bodies/<id>/class` | S | string | `Planet`, `Moon`, `Star`, `Barycenter`, … Since KSA `2026.10.25.5707` Io, Ganymede, Triton and Pluto are atmospheric bodies (they gain `atmosphere/`), so their class changes. |
+| `bodies/<id>/parent` | S | string | Parent body id (empty for an independent root). |
 | `bodies/<id>/children` | S | list | Ids of orbiting bodies (newline-separated). |
 | `bodies/<id>/mass` | S | scalar | Mass, kg. |
 | `bodies/<id>/radius` | S | scalar | Mean radius, meters. |
@@ -234,8 +240,8 @@ vessel). Directories marked *(detail)* require `telemetry_vessel_detail=true`; *
 | `bodies/<id>/orbit/sma` | S | scalar | Semi-major axis, meters. |
 | `bodies/<id>/orbit/period` | S | scalar | Orbital period, seconds. |
 | `bodies/<id>/atmosphere/present` | S | `1` | Present only when the body has atmosphere. |
-| `bodies/<id>/atmosphere/height` | S | scalar | Atmosphere top above surface, meters. |
-| `bodies/<id>/atmosphere/scale_height` | S | scalar | Scale height, meters. |
+| `bodies/<id>/atmosphere/height` | S | scalar | Atmosphere top above surface, meters. `0` with `present=1` means the atmosphere exists but is thinner than the flight cutoff, so flight treats the body as vacuum. |
+| `bodies/<id>/atmosphere/scale_height` | S | scalar | Local sea-level pressure scale height, meters: `P₀/(ρ₀g₀)` (5801+). The layered atmosphere has no single global exponential scale height. |
 | `bodies/<id>/atmosphere/sea_level_pressure` | S | scalar | Sea-level pressure, Pa. |
 | `bodies/<id>/atmosphere/sea_level_density` | S | scalar | Sea-level density, kg/m³. |
 | `bodies/<id>/ocean/present` | S | `1` | Present only when the body has an ocean. |
@@ -259,7 +265,7 @@ The `orbit/` and `atmosphere/` dirs are absent for the root star / airless bodie
 | `situation` | S | string | `Prelaunch`, `Landed`, `Freefall`, `Flying`, … A `[Flags]` enum → values can be **composite** (comma-separated, e.g. `Landed, …`); parse accordingly. |
 | `parent` | S | string | **Parent body id** the CCI frame is centered on. |
 | `controlled` | S | flag | `1` when this is the player-controlled vessel. |
-| `controllable` | S | flag | `1` when KSA will accept flight-control + flight-computer commands (`Vehicle.IsControllable`: the vessel has a Control Module). A vessel reading `0` here **silently ignores** throttle/stage/attitude/burn/RCS/ignite — gatOS does not gate, it relies on KSA's own lockout, so pre-check this. The controlled vessel is always `1`. (KSA 2026.6.9.4750.) |
+| `controllable` | S | flag | `Vehicle.IsControllable`: KSA can accept flight-control + flight-computer commands. Since 5801, a crewed vessel can lose control when every kitten aboard is incapacitated and no probe core supplies control. KSA may silently ignore flight commands while this is `0`; gatOS keeps its existing lockout policy, so re-check even for the controlled vessel. |
 | `is_kitten` | S | flag | `1` when the vessel is an EVA kitten (`KittenEva : Vehicle`). The addressing pre-check for the face-anchored cosmetics (`/sim/debug/thug_life/`, face FX) and the crew-cam portraits — a program that decorates "every kitten" filters the roster on this. (KSA 2026.8.19.5261.) |
 | `com` | S | vector | Center of mass in the assembly frame, meters. |
 | `scale` | **St** | scalar | Uniform model scale factor; read = current (best-effort; `1` = unscaled/unknown), **write any finite value > 0** to rescale the whole vessel model (action `vessel.scale`, Frame, one-shot). Default `1.0`; no upper clamp; `0`/negative/non-finite → `EINVAL`. Exempt from the active-vessel authority gate — works on **any** vessel by id. Top-level part scales are saved by KSA; staging/undocking need not reset them. Subpart transforms and the EVA avatar scale have separate lifetimes. First per-vessel control intentionally placed here rather than under `/sim/debug/`. ⚠ **This is a visual/transform-only scale, and as of KSA `2026.8.22.5348` it deliberately no longer means what the in-game gizmo means.** The live write changes model transforms without recomputing colliders, mass, volume or performance. **Saving and reloading can make the scale physical:** KSA stores top-level `Part.Scale` and, since `2026.9.10.5438` (rev 5434), calls `RefreshScale()` for every loaded non-root part as well as the root. That can rescale colliders, mass, tanks and nozzle geometry. Restore the intended top-level scale before saving if the change should stay cosmetic. Rev 5329's `IRescale` made the **game's own editor scaling physical** (colliders, tank volume, inert mass, nozzle areas, decoupler separation force), clamped to **0.5×–2×** and quantized to 0.25 m diameter steps; `/sim` scale does none of that and still admits any finite value > 0. |
@@ -279,7 +285,7 @@ The `orbit/` and `atmosphere/` dirs are absent for the root star / airless bodie
 | `altitude/radar` | S | scalar | Altitude above terrain/ocean, meters (use for ground clearance). |
 | `mass/total` | S | scalar | Total (wet) mass, kg. |
 | `mass/dry` | S | scalar | Dry mass, kg. |
-| `mass/propellant` | S | scalar | Propellant mass, kg. **Includes solid-rocket-motor grain mass** (KSA 5018+), which is itemized under `srb/` (§3.4.8), *not* `tanks/` — so `mass/propellant` − Σ `tanks/` = Σ `srb/<n>/mass`. |
+| `mass/propellant` | S | scalar | KSA substance-store mass, kg. Includes tank contents, solid-rocket-motor grains (`srb/`) and, since 5801, habitat food/CO₂ canisters. Habitat supplies have no dedicated module rows, so subtracting tank mass no longer yields only SRB mass. |
 | `stream` | Sm | NDJSON | Growing-log of `{seq,ut,sit,alt,vel,att,mass}` per sample (`tail -f`). |
 
 #### 3.4.2 Orbit *(detail; present while in orbit)* — `…/orbit/`
@@ -306,7 +312,7 @@ The `orbit/` and `atmosphere/` dirs are absent for the root star / airless bodie
 | `navball/pitch` | S | int | Pitch, degrees. |
 | `navball/yaw` | S | int | Yaw/heading, degrees. |
 | `navball/roll` | S | int | Roll, degrees. |
-| `navball/twr` | S | scalar | Thrust-to-weight ratio. |
+| `navball/twr` | S | scalar | Actual produced thrust divided by local weight (5801+, rev 5769); throttle, ignition and thrust limits affect it, so a stopped engine reads zero. |
 | `navball/deltav` | S | scalar | Remaining vacuum Δv, m/s. |
 | `navball/frame` | S | string | Navball reference frame (`EclBody`, `Lvlh`, …). |
 | `navball/speed` | S | scalar | Navball speed readout, m/s. |
@@ -356,14 +362,14 @@ The `orbit/` and `atmosphere/` dirs are absent for the root star / airless bodie
 | Path | A | Format | Meaning |
 |---|---|---|---|
 | `tanks/<r>/amount` | S | scalar | Current amount, kg. |
-| `tanks/<r>/capacity` | S | scalar | Capacity, kg. |
+| `tanks/<r>/capacity` | S | scalar | Capacity, kg. For a gas (KSA `2026.10.25.5707`+, tanks with a rated pressure) this is the gas mass the tank holds at its rated pressure. |
 | `tanks/<r>/fraction` | S | scalar | Fill fraction 0..1. |
 
 > **Liquids only — solid rocket motors live under `srb/` (§3.4.8), not here (KSA `2026.7.9.5018`+).**
 > `tanks/` enumerates KSA `Tank` modules. Solid propellant introduced with SRBs lives on a separate
 > `SolidGrainSegment` module, so a booster's grain contributes **no** `tanks/<r>/` entry, while
 > `mass/propellant` (§3.4.1) *does* count it — on a vessel carrying SRBs
-> **`mass/propellant` > Σ `tanks/<r>/amount`**, and the difference is Σ `srb/<n>/mass`.
+> **`mass/propellant` > Σ `tanks/<r>/amount`**. Since 5801 the difference also includes habitat food/CO₂ canisters, when present; it is no longer solely Σ `srb/<n>/mass`.
 
 #### 3.4.8 Solid rocket motors *(present when fitted)* — `…/srb/<n>/` (n = SRB index)
 
@@ -542,7 +548,7 @@ its live pose).
 | `ctl/shutdown` | T | `1` | `vessel.shutdown` | Frame | Shut down the active engines. |
 | `ctl/engine` | **St** | `0`/`1` | `vessel.engine` | Frame | Ignition master: read = live `EngineOn`, write `1`=ignite/`0`=shutdown. |
 | `ctl/stage` | T | `1` | `vessel.stage` | Frame | Activate the next stage. ⚠ **Per-module since KSA `2026.8.22.5348` (rev 5329) — it no longer activates RCS thrusters.** See the staging note below. Since KSA `2026.9.7.5402` a stage also **arms parachutes** (the new `ParachuteDeploy` module: stowed → armed, bay doors open; deployment then follows the chute's own altitude/speed logic) and **fires cut modules** (`ParachuteCut`) in that sequence, exactly like the stage key. |
-| `ctl/throttle` | **St** | `0..1` | `vessel.throttle` | Frame | Manual throttle fraction; read = current setpoint. |
+| `ctl/throttle` | **St** | `0..1` | `vessel.throttle` | Frame | Manual throttle fraction; read = requested setpoint. Since KSA 5554 the flight computer caps applied throttle at the vehicle's g-force limit (90% of `MaxGLoad`); `engines/<n>/throttle` reports the applied command. |
 | `ctl/lights` | **St** | `0`/`1` | `vessel.lights` | Frame | Master lights. |
 | `ctl/rcs` | **St** | `0`/`1` | `vessel.rcs` | Frame | Master RCS (the per-thruster `ThrusterController` active flags). ⚠ This is **not** the flight computer's RCS toggle (keybind **R**) — that is a separate switch, exposed as **`ctl/rcs_mode`** below, and it overrides this one. |
 | `ctl/translate` | **St** | `x y z` | `vessel.translate` | Frame | **Manual RCS translation** — the file twin of the player's translate keys. The **signs** command bang-bang thrust along the **body axes** (+x = forward/nose, −x = backward; +y = right, −y = left; +z = down, −z = up; `0` = that axis off — KSA's body frame is X-nose/Y-right/Z-down). Fires every RCS thruster whose `ControlMap` matches, at full thrust, each solver step (`ManualThrustMode.Direct`); magnitudes are ignored. **Latches like a held key** until overwritten — write `0 0 0` to stop. Composes with an active flight-computer attitude hold (auto-attitude strips only the rotation bits). Read = the latched command as signs. Needs translation-mapped RCS thrusters (e.g. the EVA kitten backpack); vessels without them accept the write but nothing fires. |
@@ -550,8 +556,8 @@ its live pose).
 | `ctl/attitude_mode` | **St** | token | `vessel.attitude_mode` | **Solver** | `manual`, or an auto track-target (see §3.4.19). ⚠ KSA ≥ 2026.7.8.4980: the game's **RCS toggle** (`FlightComputer.RCSMode`, default keybind **R**) gates the autopilot's RCS authority — with it off, an auto hold on a vessel whose only attitude authority is RCS **silently does not actuate** (the read-back still reports the mode you set; only engine-gimbal TVC keeps working, and only while burning). That toggle is exposed as **`ctl/rcs_mode`** — read it if a hold seems dead. |
 | `ctl/attitude_frame` | **St** | token | `vessel.attitude_frame` | **Solver** | Reference frame for the named modes (see §3.4.19). |
 | `ctl/rcs_mode` | **St** | token | `vessel.rcs_mode` | **Solver** | **The flight computer's RCS master switch** — `Enabled` or `Disabled` (case-insensitive), the file twin of the in-game **R** keybind. Distinct from `ctl/rcs`, which toggles the per-thruster `ThrusterController` active flags. ⚠ **Since KSA 2026.8.5.5168 this is a hard cut-off for *manual* RCS too:** while `Disabled`, the game zeroes the manual thruster command flags outright, so **`ctl/translate` and `ctl/rotate` do nothing at all**, and auto attitude holds lose RCS torque authority (only engine-gimbal TVC survives, and only while burning). Read this first when an RCS command appears to be ignored — the `ctl/translate`/`ctl/rotate` read-backs report the *commanded* signs and cannot reveal the condition. |
-| `ctl/attitude_target` | **St** | `x y z w` | `vessel.attitude_target` | **Solver** | Custom **Body→CCI** quaternion; the autopilot points body **+X** along it. ⚠ KSA ≥ 2026.7.8.4980: the flight computer's roll mode defaults to **decoupled** ("ANY"), so on a fresh vessel the quaternion's **roll component is not held** — pointing converges, roll floats free unless the player sets a roll mode in-game (loaded saves keep their saved mode). |
-| `ctl/burn` | **St** | `ut dvx dvy dvz` | `vessel.burn` | **Solver** | Schedule an impulsive burn at `ut` with a CCI Δv vector. ⚠ **Same interface, different execution since KSA `2026.8.22.5348` (rev 5317):** burn **duration**, the **throttle profile** and the point at which the flight computer **abandons** an auto burn all moved. The TVC row/column multiplication bug was fixed and the gains retuned, the auto-burn throttle is now latched on the burn target instead of re-solved, and a two-consecutive-denials latch replaced the propellant check. For the same commanded Δv, expect a different burn time than on `2026.8.19.5261` — re-tune any hard-coded expectation. |
+| `ctl/attitude_target` | **St** | `x y z w` | `vessel.attitude_target` | **Solver** | Custom **Body→CCI** quaternion; the autopilot points body **+X** along it. ⚠ **Since KSA `2026.10.19.5638`, while thrusting** (engines producing thrust, or an auto burn / ±Δv track with thrust available) the flight computer steers its **net-thrust frame** instead: the helm frame rotated so +X lies along the trimmed net thrust vector. On a symmetric stack that is body +X; on an asymmetric or canted-engine vessel `attitude/quat` read-back differs from the target by the thrust-offset angle during the burn. The same applies to every `ctl/attitude_mode` track and to `ctl/rotate` axes while thrusting. ⚠ KSA ≥ 2026.7.8.4980: the flight computer's roll mode defaults to **decoupled** ("ANY"), so on a fresh vessel the quaternion's **roll component is not held** — pointing converges, roll floats free unless the player sets a roll mode in-game (loaded saves keep their saved mode). |
+| `ctl/burn` | **St** | `ut dvx dvy dvz` | `vessel.burn` | **Solver** | Schedule an impulsive burn at `ut` with a CCI Δv vector. ⚠ **Since KSA `2026.10.19.5638`:** if the active stage runs dry mid-burn and a later stage exists, the burn is **not** ended — warp drops to 1×, the flight computer returns to manual and the burn stays pending until the vessel is staged (`ctl/stage`); burns steer the net-thrust axis (see `ctl/attitude_target`). ⚠ **Same interface, different execution since KSA `2026.8.22.5348` (rev 5317):** burn **duration**, the **throttle profile** and the point at which the flight computer **abandons** an auto burn all moved. The TVC row/column multiplication bug was fixed and the gains retuned, the auto-burn throttle is now latched on the burn target instead of re-solved, and a two-consecutive-denials latch replaced the propellant check. For the same commanded Δv, expect a different burn time than on `2026.8.19.5261` — re-tune any hard-coded expectation. **5554:** an auto burn stops on active-engine propellant exhaustion; completion/exhaustion resets warp to 1× and advances the burn plan. TVC now uses an integral controller with adaptive update intervals. |
 | `ctl/focus` | T | `1` | `camera.focus` | Frame | Move the camera to this vessel (view-only; no control change). |
 
 > **Solver phase matters.** `attitude_mode`/`attitude_frame`/`attitude_target`/`burn`/`rcs_mode` write
@@ -648,10 +654,10 @@ The cheat surface. Exempt from the `control_all_vessels` authority gate (it is i
 |---|---|---|---|---|---|
 | `debug/vessels/<id>/teleport` | **St** | `px py pz vx vy vz` | `debug.teleport` | **Solver** | Set the vessel's **CCI state vector** (position m, velocity m/s) about its **current parent body**. ⚠ **Solver phase since KSA `2026.8.22.5348`** (was Frame; revs 5331/5339 moved physics-bubble ownership onto the solver thread) — it therefore lands on the next solver step, and a `ctl/batch` may **no longer** mix it with Frame-phase actions (§3.10). See §6. |
 | `debug/vessels/<id>/impulse` | **St** | `x y z [cci\|body] [ns\|dv]` | `debug.impulse` | **Solver** | One-shot impulsive kick: a 3-vector **impulse in N·s** (default; Δv = J ÷ live vessel mass, the `Vehicle.Split` separation-impulse math) or a direct **Δv in m/s** (`dv`), in the parent-**CCI** frame (default) or the **vessel body frame** (`body`; +X = nose/thrust axis). The two keywords may follow the numbers in any order. No propellant is spent; the orbit is rebuilt at the current CCI position with the bumped velocity (the teleport pattern), so it works on-rails and in the physics bubble alike. Zero vector = no-op success. Read = `0 0 0` (no read-back). ⚠ **Solver phase since KSA `2026.8.22.5348`** (was Frame; same reason as `teleport` above — it rides the same machinery), so it lands on the next solver step and cannot share a `ctl/batch` with Frame-phase actions (§3.10). See §6. |
-| `debug/vessels/<id>/refill_fuel` | T | `1` | `debug.refill_fuel` | **Solver** | Refill all consumables. Since KSA `2026.9.22.5482` (rev 5478) the game also flags the tank contents as changed, so an engine that had run dry re-lights after a refill (before, it could stay starved). |
+| `debug/vessels/<id>/refill_fuel` | T | `1` | `debug.refill_fuel` | **Solver** | Refill all consumables, including tank contents, SRB grains and (5801+) habitat food/CO₂ canisters; EVA carry supplies are excluded by KSA. Since KSA `2026.9.22.5482` (rev 5478) the game also flags the tank contents as changed, so an engine that had run dry re-lights after a refill (before, it could stay starved). |
 | `debug/vessels/<id>/refill_battery` | T | `1` | `debug.refill_battery` | **Solver** | Refill all batteries. |
 | `debug/vessels/<id>/docking/<n>/pushoff_impulse` | **St** | number (N·s ≥0) | `debug.docking_pushoff` | Frame | Override a docking port's undock separation impulse (`DockingPort.PushoffImpulse`). |
-| `debug/time/warp` | **St** | factor | `debug.warp` | Frame | Set the time-warp factor directly (`Universe.SetSimulationSpeed`). |
+| `debug/time/warp` | **St** | factor | `debug.warp` | Frame | Set the time-warp factor directly (`Universe.SetSimulationSpeed`). Since KSA `2026.10.25.5707` the game can reset warp to `1` on its own (radiation sickness, space-weather alerts); writing here re-warps. |
 | `debug/focus` | **St** | vehicle/body id | `camera.focus` | Frame | Move the camera to any astronomical by id (view-only). |
 | `debug/control_vessel` | **St** | vehicle id | `debug.control_vessel` | Frame | Focus **and** take control of a vehicle by id. (4750: KSA may refuse a target that isn't `controllable` — pre-check the `controllable` read; outcome to be confirmed in a live flight.) |
 | `debug/always_render_iva` | **St** | `0`/`1` | `debug.always_render_iva` | Frame | Global render cheat: force interior (IVA) part meshes to render outside the IVA camera. Vessel-agnostic. |
@@ -723,8 +729,8 @@ The cheat surface. Exempt from the `control_all_vessels` authority gate (it is i
 | `debug/engineplume/templates/<id>/reset` | T | `1` | `debug.engineplume_reset` | Frame | Restore this template's pristine (pre-gatOS) values. |
 | `debug/plumetrail/help` | S | — | — | — | Console-friendly readme for the trail family. `cat` it. |
 | `debug/plumetrail/render/{max_distance,voxel_first_slice,min_step_size}` | **St** | number, meters (`0.01..1e7`, `0.001..1e5`, `0.001..1e5`) | `debug.plumetrail_set` | Frame | Maximum render distance, first voxel-slice depth, minimum raymarch step. |
-| `debug/plumetrail/render/{step_size_distance_scale,expansion_time,erosion_max_depth,erosion_edge_sharpness}` | **St** | number (`0..10`, `0.001..10000` s, `0..1`, `0..0.999`) | `debug.plumetrail_set` | Frame | Step growth with camera distance, segment expansion time, noise-erosion depth and edge sharpness. |
-| `debug/plumetrail/render/self_shadow_steps` | **St** | number (`0..64`) | `debug.plumetrail_set` | Frame | Self-shadow raymarch step count, **rounded to an integer** (`0` = off). |
+| `debug/plumetrail/render/{step_size_distance_scale,expansion_time,erosion_max_depth,erosion_edge_sharpness}` | **St** | number (`0..10`, `0.001..10000` s, `0..1`, `0..0.999`) | `debug.plumetrail_set` | Frame | Step growth with camera distance, grouped-segment lifetime-fade delay, noise-erosion depth and edge sharpness. Since KSA 5554, `expansion_time` delays fading of grouped segments; radius growth instead follows exhaust entrainment. |
+| `debug/plumetrail/render/self_shadow_steps` | **St** | number (`0..64`) | `debug.plumetrail_set` | Frame | Self-shadow raymarch step count, **rounded to an integer** (`0` = off). Since KSA `2026.10.19.5638` on/off is baked into the trail pipeline, so a write (or `reset`) that crosses `0` rebuilds the trail pipelines exactly like the stock editor — expect a one-frame hitch on that write only. If the rebuild cannot run the value still lands, the write returns `EOPNOTSUPP` and `fx.trail_rebuild` latches in `/sim/status/accessors`. |
 | `debug/plumetrail/render/{light_brightness,sky_ambient_brightness}` | **St** | number (`0..1000`) | `debug.plumetrail_set` | Frame | Direct-light and sky-ambient brightness on the trail. ⚠ **`render/trail_color` was retired in KSA `2026.9.7.5402`**: the renderer's global debug tint (`DebugTrailColor`) no longer exists — trail colour, density and lifetime are now per-`PlumeTrailTemplate` asset values carried on each emitter, so there is nothing global left to bind. Reading or writing the old leaf answers `ENOENT`. |
 | `debug/plumetrail/json` | S | JSON object | — | — | Every trail field in one line (same shape as the plume `json`). |
 | `debug/plumetrail/clear` | T | `1` | `debug.plumetrail_clear` | Frame | Drop the trail geometry currently in the world (a one-shot — **not** a settings change). |
@@ -747,11 +753,11 @@ The cheat surface. Exempt from the `control_all_vessels` authority gate (it is i
 | `debug/terrain/help` | S | — | — | — | Console-friendly readme for the terrain family. `cat` it. |
 | `debug/terrain/wireframe` | **St** | `0`/`1` | `debug.terrain_set` | Frame | **Global** (not per body): draw all planet terrain as wireframe. Addressed with an empty entity token. |
 | `debug/terrain/bodies/<id>/{min_height,max_height}` | **St** | number, meters (`-20000..0` / `0..20000`) | `debug.terrain_set` | Frame | The height range the body's height field maps to. Since KSA `2026.9.22.5482` (rev 5457) the far-away planet sphere is also height-displaced from a copy of this range taken when that renderer is built, so a live edit shows on near terrain immediately but on the distant sphere only after it is rebuilt. |
-| `debug/terrain/bodies/<id>/slope_roughness_deg` | **St** | number, degrees (`0..90`) | `debug.terrain_set` | Frame | Mean micro-slope roughness used by the surface BRDF (stored internally in radians). |
+| `debug/terrain/bodies/<id>/slope_roughness_deg` | **St** | number, degrees (`0..90`) | `debug.terrain_set` | Frame | Mean micro-slope roughness used by the surface BRDF. KSA stores the tangent of the angle; gatOS converts to/from degrees. |
 | `debug/terrain/bodies/<id>/hapke_albedo` | **St** | number (`0.0001..0.99999`) | `debug.terrain_set` | Frame | Mean single-scattering albedo of the Hapke surface model. |
 | `debug/terrain/bodies/<id>/biomes/blend_strength` | **St** | number (`1..10`) | `debug.terrain_set` | Frame | Sharpness of the blend between neighbouring biome materials. |
 | `debug/terrain/bodies/<id>/biomes/{detail_fade_start_km,detail_fade_end_km}` | **St** | number, km (`≥0`) | `debug.terrain_set` | Frame | Altitudes where biome detail textures start / finish fading in. |
-| `debug/terrain/bodies/<id>/tessellation/{edge_length_px,factor,range_m}` | **St** | number (`0.1..20` px, `0..1`, `1..20000` m) | `debug.terrain_set` | Frame | Target screen-space edge length, the global tessellation-factor scale, and the camera distance over which tessellation falls off. ⚠ **`range_m` re-baselined in KSA `2026.8.22.5348`:** the engine default moved **220 → 50 m**, and the shader's displacement falloff window moved from `range×0.1 … range×0.95` to `range×0.75 … range×0.975` — the same `range_m` now fades much later and much more abruptly. gatOS's `1..20000` clamp is unchanged and still admits the new default, but any value tuned against the old 220 m default is now misleading; read the live value before writing. |
+| `debug/terrain/bodies/<id>/tessellation/{edge_length_px,factor,range_m}` | **St** | number (`0.1..20` px, `0..1`, `1..20000` m) | `debug.terrain_set` | Frame | Target screen-space edge length, the global tessellation-factor scale, and the camera distance over which tessellation falls off. ⚠ **`range_m` re-baselined in KSA `2026.8.22.5348`:** the engine default moved **220 → 50 m**, and the shader's displacement falloff window moved from `range×0.1 … range×0.95` to `range×0.75 … range×0.975` — the same `range_m` now fades much later and much more abruptly. gatOS's `1..20000` clamp is unchanged and still admits the new default, but any value tuned against the old 220 m default is now misleading; read the live value before writing. ⚠ **`range_m` is renderer-wide since KSA `2026.10.25.5707`:** with tessellation on, the game tessellates terrain in a compute pass by default, and that pass (plus terrain culling) uses **one** range for every body. A write to any body therefore sets the range for all of them (gatOS also stores it in the body's own slot, which only the hardware-tessellation path reads), and read-back returns that shared value while compute tessellation is active. `edge_length_px` and `factor` stay per body. `bodies/<id>/reset` on a body whose `range_m` you changed also restores the shared range. |
 | `debug/terrain/bodies/<id>/json` | S | JSON object | — | — | Every terrain field of the body in one line. |
 | `debug/terrain/bodies/<id>/reset` | T | `1` | `debug.terrain_reset` | Frame | Restore that body's pristine terrain values. |
 
@@ -844,8 +850,10 @@ render editors exposed as filesystems). Shared rules for all four:
   vanished template/body (also on a read of a leaf whose entity went away, or an out-of-range
   layer/cloud-type index); `EOPNOTSUPP` the family's game-side accessor is latched degraded (it also
   shows in `status/accessors`) — except `clouds`, whose degraded `fx.cloud_renderer`/`fx.cloud_apply`
-  still applies the data write and returns OK (only the immediate GPU re-upload is skipped); `EIO` a KSA
-  call threw.
+  still applies the data write and returns OK (only the immediate GPU re-upload is skipped). A
+  `tessellation/range_m` write with `fx.terrain_tess_range` degraded still stores the per-body value but
+  returns `EOPNOTSUPP`, because the shared range that compute tessellation draws with did not change;
+  `EIO` a KSA call threw.
 - The whole surface is gated by `debug_namespace` like the rest of `/sim/debug`, is mirrored leaf-by-leaf
   over HTTP `/v1/fs/debug/…` and MQTT `gatos/sim/debug/…`, and rides `GET /v1/snapshot` as `fxEditors`.
 
@@ -1174,6 +1182,11 @@ echo "flyby at 2 rate 0.5" > /sim/camera/play       # play it; it appears at ctl
 echo 0 > /sim/camera/enabled                        # eased hand-back (camera_release_blend_s)
 ```
 
+`body:<id>` targets include planets, moons, stars and barycenters. Following, aiming and
+Cartesian `ecl`/`cce`/`bodyfixed` placement work for all of them. Geodetic placement and the
+body ENU/LVLH frame helpers require a planet/moon (`Celestial`); `camera.geo` returns
+`EOPNOTSUPP` for stars/barycenters. A track requesting an unavailable frame holds the last good pose.
+
 | Path | A | Format / Write | Meaning |
 |---|---|---|---|
 | `camera/status` | S | multi-line `key value…` | The whole camera state in one read: `owned mode follow tidal map_scope anchor frame position geo rotation applied_position_ecl applied_rotation aim fov ortho smoothing orbit time_scale`. `position`/`rotation` are the composed writable pose channels; `applied_position_ecl`/`applied_rotation` are KSA's final render-time transform after placement, smoothing and its camera clamp. `geo`'s fourth field is `1` when the geodetic spelling is live; `ortho` is `<enabled> <half-height m>`; `orbit` is `radius azimuth elevation`. |
@@ -1195,7 +1208,7 @@ echo 0 > /sim/camera/enabled                        # eased hand-back (camera_re
 | `camera/pose/position` | **St** | `<x> <y> <z> [<frame>]` → `camera.position` | Cartesian placement in the pose frame, metres. The optional tail also sets `pose/frame`; omitting it means "keep the current frame". Read = `x y z <frame>`. `EINVAL` on non-finite components or an unknown frame token. |
 | `camera/pose/frame` | **St** | frame token → `camera.frame` | Which way the placement axes point: `ecl`\|`cce`\|`bodyfixed`\|`enu`\|`lvlh`\|`chase`. `EINVAL` otherwise. |
 | `camera/pose/anchor` | **St** | target ref → `camera.anchor` | What the placement is measured **about**: `vessel:<id>` \| `body:<id>` \| `part:<vessel-id>/<instance-id>` \| `none`. `EINVAL` unparseable, `ENOENT` not live. |
-| `camera/pose/geo` | **St** | `<lat> <lon> <alt> [body:<id>]` → `camera.geo` | Geodetic placement: degrees and **metres above terrain** (degrading to above the mean sphere on a body with no heightmap). Longitude accepts both conventions (`-80.649` and `279.351`) and normalizes to `[-180, 180)`. The optional tail also sets the anchor; without it the current anchor must **already** be a body (`EOPNOTSUPP` otherwise). `EINVAL` out of range, `ENOENT` no such body. |
+| `camera/pose/geo` | **St** | `<lat> <lon> <alt> [body:<id>]` → `camera.geo` | Geodetic placement: degrees and **metres above terrain** (degrading to above the mean sphere on a body with no heightmap). Longitude accepts both conventions (`-80.649` and `279.351`) and normalizes to `[-180, 180)`. The optional tail also sets the anchor; without it the current anchor must **already** be a planet/moon (`EOPNOTSUPP` otherwise, including a star/barycenter). `EINVAL` out of range, `ENOENT` no such body. |
 | `camera/pose/orbit/radius` | **St** | metres ≥ 0 → `camera.orbit_radius` | Hang the camera on a sphere about the anchor. **Non-zero wins over `position`/`geo`**; write `0` to hand placement back. `EINVAL` non-finite or `< 0`. |
 | `camera/pose/orbit/azimuth` | **St** | degrees → `camera.orbit_azimuth` | Sweep in the frame's XY plane, from +X toward +Y. Any finite value (a track animating `0 → 360` closes exactly). `EINVAL` non-finite. |
 | `camera/pose/orbit/elevation` | **St** | degrees `[-90, 90]` → `camera.orbit_elevation` | Rise above that plane toward +Z. `EINVAL` outside the range. |
@@ -1525,7 +1538,7 @@ Every write — over any transport — becomes one immutable `SimCommand` routed
 | `camera.position` | — | values `[x,y,z]`; token = frame token or `""` (keep the current frame) | Frame | `camera/pose/position` | vessel-agnostic |
 | `camera.frame` | — | token = frame token | Frame | `camera/pose/frame` | vessel-agnostic |
 | `camera.anchor` | — | token = target ref (incl. `part:<vessel>/<iid>`) | Frame | `camera/pose/anchor` | vessel-agnostic; `ENOENT` if not live |
-| `camera.geo` | — | values `[lat,lon,alt]` (lon normalized to `[-180,180)`); token = `body:<id>` or `""` | Frame | `camera/pose/geo` | vessel-agnostic; `EOPNOTSUPP` when the token is empty and the current anchor is not a body |
+| `camera.geo` | — | values `[lat,lon,alt]` (lon normalized to `[-180,180)`); token = `body:<id>` or `""` | Frame | `camera/pose/geo` | vessel-agnostic; `EOPNOTSUPP` unless the explicit or current anchor is a planet/moon (stars/barycenters have no terrain frame) |
 | `camera.orbit_radius` | — | value = metres ≥ 0 finite | Frame | `camera/pose/orbit/radius` | vessel-agnostic; non-zero wins over `position`/`geo` |
 | `camera.orbit_azimuth` | — | value = degrees (any finite) | Frame | `camera/pose/orbit/azimuth` | vessel-agnostic |
 | `camera.orbit_elevation` | — | value = degrees `[-90,90]` | Frame | `camera/pose/orbit/elevation` | vessel-agnostic |
@@ -1851,6 +1864,11 @@ remains its documented MCP-v1 exclusion. Keep the "Source of truth in code" poin
 accurate. The code wins; these specifications must mirror it exactly.
 # Paint (`/sim/paint`)
 
+Since KSA 5801, rendered vehicle part colors quantize sRGB to 6 bits per channel (63 steps), packed
+in free state bits 13..30. This preserves stock habitat highlight bits 11/12. Input colors and rule
+readback retain their existing normalized format; literal black uses a near-black blue 1/63 sentinel
+so zero continues to mean unpainted.
+
 Paint is an always-discoverable, session-only control surface. Both rendering mechanisms are inert
 until their explicit runtime masters are written; configuration values are boot seeds only. Full
 renderer/maintenance detail is in [`plans/PAINT_ASBUILT.md`](plans/PAINT_ASBUILT.md).
@@ -2096,3 +2114,12 @@ for d in /sim/paint/stickers/[0-9]*; do cat "$d/spec"; done > ~/stickers/specs
 for f in ~/stickers/img/*; do cat "$f" > "/sim/paint/textures/file/$(basename "$f")"; done
 while read -r line; do echo "$line" > /sim/paint/stickers/place; done < ~/stickers/specs
 ```
+
+### KSA 5801 native behavior notes
+
+Manual G-load limiting can reduce `ctl/throttle` readback below the last authored value. Life-support
+warnings/condition changes and near-lethal radiation can stop auto-warp, force warp to 1 and shorten
+steps without a gatOS command; the earlier 1-Sv radiation sickness event no longer forces the stop.
+Crew death may remove an EVA vessel. Native universe rules control whether those systems run.
+Part IDs can now fall back to template IDs and subparts use authored placement keys; live
+`instance_id` remains the weld/sticker handle. Module ordinals can change with stock part variants.

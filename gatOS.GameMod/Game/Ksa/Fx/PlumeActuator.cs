@@ -19,10 +19,12 @@ internal static class PlumeActuator
     ///     applies it, then runs the propagation pass. <c>NotFound</c> when the id is unknown,
     ///     <c>Invalid</c> when the field has no binding in this build.
     /// </summary>
-    internal static CommandResult Set(string id, FxFieldSpec spec, string field,
+    internal static CommandResult Set(KsaHealth health, string id, FxFieldSpec spec, string field,
         IReadOnlyList<double> values)
     {
-        if (Resolve(id) is not { } template)
+        if (Resolve(health, id, out var template) is { } failure)
+            return failure;
+        if (template is null)
             return new CommandResult(CommandOutcome.NotFound, $"exhaust template '{id}' is gone");
 
         var pristine = new double[spec.Arity];
@@ -37,9 +39,11 @@ internal static class PlumeActuator
     }
 
     /// <summary>Restores one template's pristine values (a no-op when nothing was captured).</summary>
-    internal static CommandResult Reset(string id)
+    internal static CommandResult Reset(KsaHealth health, string id)
     {
-        if (Resolve(id) is null)
+        if (Resolve(health, id, out var template) is { } failure)
+            return failure;
+        if (template is null)
             return new CommandResult(CommandOutcome.NotFound, $"exhaust template '{id}' is gone");
         FxPristine.Restore(FxFamily.EnginePlume, id);
         Propagate();
@@ -50,7 +54,7 @@ internal static class PlumeActuator
     /// <summary>Replays one captured field (the <see cref="FxPristine"/> restore path).</summary>
     internal static bool Restore(string id, string field, double[] values)
     {
-        if (Resolve(id) is not { } template
+        if (FxReflect.PlumeRegistry(out _)?.Find(KeyHash.Make(id)) is not { } template
             || FxCatalog.Match(FxCatalog.EnginePlume, field) is not { } match)
             return false;
         var applied = TryWrite(template, match.Spec, values);
@@ -59,12 +63,21 @@ internal static class PlumeActuator
         return applied;
     }
 
-    [KsaAnchor("VolumetricExhaustTemplate.Get(string) (public static)",
-        SourceFile = "KSA/VolumetricExhaustTemplate.cs:48", Verified = "2026-08-01",
-        GameVersion = "2026.7.10.5056", Risk = ChurnRisk.Medium,
-        Notes = "Hash lookup into the shared template registry; null for an unknown id (⇒ ENOENT).")]
-    internal static VolumetricExhaustTemplate? Resolve(string id)
-        => id.Length == 0 ? null : VolumetricExhaustTemplate.Get(id);
+    [KsaAnchor("ModLibrary.AllExhaustTemplates (internal static); SerializedCollection.Find(KeyHash)",
+        SourceFile = "KSA/ModLibrary.cs / KSA/SerializedCollection.cs", Verified = "2026-11-08",
+        GameVersion = "2026.11.10.5801", Risk = ChurnRisk.High,
+        Notes = "Uses the shared reflected registry; ModLibrary.TryGet does not support exhaust templates. "
+            + "A missing registry degrades fx.plume_templates; an unknown id returns ENOENT.")]
+    private static CommandResult? Resolve(KsaHealth health, string id, out VolumetricExhaustTemplate? template)
+    {
+        template = null;
+        if (FxReflect.PlumeRegistry(out var error) is not { } registry)
+            return FxReflect.Degrade(health, FxReflect.PlumeTemplatesAccessor, error);
+        FxReflect.Healthy(health, FxReflect.PlumeTemplatesAccessor);
+        if (id.Length != 0)
+            template = registry.Find(KeyHash.Make(id));
+        return null;
+    }
 
     /// <summary>
     ///     Reads one field's live value into <paramref name="dst"/> (length = the spec's arity).

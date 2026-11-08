@@ -105,16 +105,16 @@ internal static class FxEditorReader
     /// <summary>
     ///     The reflection-free fallback roster: the templates actually referenced by live nozzles.
     ///     Narrower than the registry (only loaded vessels contribute), but it keeps the family
-    ///     usable when <c>VolumetricExhaustTemplate.References</c> moves.
+    ///     usable if the <c>ModLibrary.AllExhaustTemplates</c> binding moves.
     /// </summary>
     [KsaAnchor("Universe.CurrentSystem.All.UnsafeAsList(); Vehicle.Parts.RocketNozzles.ModulesAndAllStates; "
-            + "RocketNozzle.ReactionPlumes[].VolumetricExhaust.Id; VolumetricExhaustTemplate.Get(string)",
-        SourceFile = "KSA/RocketNozzle.cs:19,46 / KSA/VolumetricExhaustReference.cs / "
+            + "RocketNozzle.ReactionPlumes[].VolumetricExhaust (resolved template)",
+        SourceFile = "KSA/RocketNozzle.cs:19,46 / KSA/ReactionPlumeReference.cs / "
             + "KSA/VolumetricExhaustTemplate.cs:56",
-        Verified = "2026-09-25", GameVersion = "2026.9.22.5482", Risk = ChurnRisk.Medium,
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Medium,
         Notes = "Fallback enumeration only; all members public. Each vehicle is isolated so a "
             + "mid-teardown vessel cannot abort the harvest. 5482: RocketNozzle gained DrawDesignInfo only; "
-            + "the enumerated members are unchanged (line moves).")]
+            + "the enumerated members are unchanged (line moves)." + " 5801: live nozzles already store resolved templates.")]
     private static List<VolumetricExhaustTemplate> HarvestPlumeTemplates()
     {
         var found = new List<VolumetricExhaustTemplate>();
@@ -134,10 +134,9 @@ internal static class FxEditorReader
                 foreach (var module in nozzles.ModulesAndAllStates)
                 foreach (var plume in module.Module.ReactionPlumes)
                 {
-                    if (plume.VolumetricExhaust?.Id is not { Length: > 0 } id || !seen.Add(id))
+                    if (plume.VolumetricExhaust is not { } template || template.Id is not { Length: > 0 } id || !seen.Add(id))
                         continue;
-                    if (VolumetricExhaustTemplate.Get(id) is { } template)
-                        found.Add(template);
+                    found.Add(template);
                 }
             }
             catch (Exception)

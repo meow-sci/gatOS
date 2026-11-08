@@ -10,8 +10,8 @@ sidebar:
 | Path               | Format               | Meaning                                            |
 | ------------------ | -------------------- | -------------------------------------------------- |
 | `time/ut`          | seconds              | universal simulation time                          |
-| `time/warp`        | scalar               | current warp factor; `1` is realtime               |
-| `time/sim_dt`      | seconds              | last simulation advance; `0` is effectively paused |
+| `time/warp`        | scalar               | requested warp factor; `1` is realtime (5638+: the achieved rate ramps up — compare `time/sim_dt`; 5707+: the game can reset it to `1` on radiation sickness, life-support alerts or a space-weather alert) |
+| `time/sim_dt`      | seconds              | last simulation advance; `0` is effectively paused (5707+: can end early at a crew radiation-dose or life-support threshold) |
 | `time/warp_speeds` | `f f …`              | discrete game warp factors                         |
 | `time/auto_warp`   | `0` or `1 target-ut` | automatic warp state and target                    |
 | `time/alarm`       | seconds              | write a target UT; its read blocks until that time |
@@ -22,7 +22,15 @@ HTTP offers the same wait as `GET /v1/time/wait?until=<ut>`.
 ## System and bodies
 
 `system/{name,home,sun}` and `bodies/<id>/` exist when `telemetry_bodies=true`. Body catalogs update
-at `telemetry_bodies_rate_hz`, or every sample when it is zero.
+at `telemetry_bodies_rate_hz`, or every sample when it is zero. The catalog includes every planet,
+moon, fixed or orbiting star, and barycenter in multi-star systems. `class` can be `Barycenter`;
+those roots have zero surface radius and no parent/orbit/atmosphere/ocean. Orbiting stars have
+parent/orbit records. `children` lists only bodies, never vessels. An infinite sphere of influence
+is reported as `0`.
+
+`system/name` and `system/sun` both identify the stable primary star; moving the camera near another
+star does not change them. Read `time/warp_speeds` rather than hard-coding the ladder: KSA 5554 adds
+speeds up to 100 years per second.
 
 | Group      | Leaves                                                                         | Units / caveat                              |
 | ---------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
@@ -30,8 +38,17 @@ at `telemetry_bodies_rate_hz`, or every sample when it is zero.
 | physical   | `mass`, `radius`, `mu`, `soi`, `rotation_rate`                                 | kg, m, m³/s², m, rad/s                      |
 | motion     | `position/ecl`, `velocity/ecl`                                                 | ECL m and m/s                               |
 | orbit      | `apoapsis`, `periapsis`, `ecc`, `inc`, `lan`, `argpe`, `sma`, `period`         | apses are altitude in m (`apoapsis` is `0` when unbound); angles are degrees |
-| atmosphere | `present`, `height`, `scale_height`, `sea_level_pressure`, `sea_level_density` | absent for airless bodies                   |
+| atmosphere | `present`, `height`, `scale_height`, `sea_level_pressure`, `sea_level_density` | absent for airless bodies; `height` `0` means below the flight cutoff |
 | ocean      | `present`, `density`                                                           | absent without an ocean                     |
 
 `bodies/<id>/focus` is a trigger: write `1` to move the main camera to the body. It is view-only and
 does not require vessel-control authority. For coordinate meanings, use [Frames and units](/gatOS/reference/frames-and-units/).
+
+Since KSA 5801, physical atmospheres use altitude-dependent temperature and gas mixtures. Atmospheric
+heights, pressure and density have been rebalanced (Earth extends to about 173 km); do not reuse an
+older exponential profile. `scale_height` is now the **local sea-level pressure scale height**
+`P₀/(ρ₀g₀)` in metres. It does not describe the full layered profile.
+
+Life-support warnings and crew condition changes can force warp back to 1. Near-lethal radiation
+also stops warp (the earlier 1-Sv sickness event no longer does); native universe rules determine
+whether these systems run.

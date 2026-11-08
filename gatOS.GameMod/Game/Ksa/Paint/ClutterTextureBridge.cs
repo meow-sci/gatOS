@@ -15,9 +15,10 @@ namespace gatOS.GameMod.Game.Ksa.Paint;
 /// </summary>
 /// <remarks>
 ///     <para><b>Mechanism.</b> A bind is one descriptor write: <c>BindlessTextureLibrary.SetTexture(
-///     stockHandle, ourImageView)</c>. Unbind writes the captured stock <c>ImageView</c> back. No
+///     stockHandle, ourImageView, ShaderReadOnlyOptimal)</c>. Unbind writes the captured stock
+///     <c>ImageView</c> back in the same sampled layout. No
 ///     Harmony patch, no shader transform, no pipeline or renderer rebuild, and <b>no new bindless
-///     slots</b> — so KSA's 1024-entry table is untouched and the only budget is VRAM. Nothing in KSA
+///     slots</b> — so KSA's bindless table is untouched and the only budget is VRAM. Nothing in KSA
 ///     ever calls <c>SetTexture</c> (only <c>AddTexture</c>/<c>FreeTexture</c>), so gatOS is the sole
 ///     writer of an existing slot and no engine code can clobber an override.</para>
 ///     <para><b>Zero cost when idle.</b> <see cref="Tick"/> compares
@@ -205,17 +206,24 @@ internal sealed class ClutterTextureBridge : IDisposable
     ///     and this captures the stock slot before the first swap — the pristine capture that makes
     ///     teardown exact — then re-points the slot and retires whatever it replaced.
     /// </summary>
-    [KsaAnchor("Program.Instance.BindlessTextures (public field) → BindlessTextureLibrary.SetTexture; "
-            + "TextureReference.ImageView",
-        SourceFile = "KSA/Program.cs:111 / RenderCore.Systems/BindlessTextureLibrary.cs:178 / "
-            + "KSA/TextureReference.cs:66",
-        Verified = "2026-09-25", GameVersion = "2026.9.22.5482", Risk = ChurnRisk.High,
+    [KsaAnchor("Program.Instance.BindlessTextures (public field) → BindlessTextureLibrary.SetTexture(int,VkImageView,VkImageLayout); "
+            + "TextureReference.ImageView; SimpleVkTexture.VkImageView",
+        SourceFile = "KSA/Program.cs:113 / RenderCore.Systems/BindlessTextureLibrary.cs:197 / "
+            + "KSA/TextureReference.cs:67 / RenderCore/SimpleVkTexture.cs:77",
+        Verified = "2026-10-29", GameVersion = "2026.10.25.5707", Risk = ChurnRisk.High,
         Notes = "All public; no reflection. Nothing in KSA calls SetTexture, so gatOS is the sole "
             + "writer of an existing slot. The decode/upload half of this path lives in "
             + "UserTextureGpu.Upload, which carries its own anchor. 5482: BindlessTextureLibrary is unchanged "
             + "and still has no KSA caller of SetTexture; only line citations moved. Displaced ground clutter "
             + "(rev 5447) is copied into a tail of the same clutter render buffers and drawn through the same "
-            + "pipelines and material bindless handles, so a re-pointed slot covers it too.")]
+            + "pipelines and material bindless handles, so a re-pointed slot covers it too. "
+            + "5554 adds a VkImageLayout parameter; both the uploaded RGBA image and the stock "
+            + "color texture use ShaderReadOnlyOptimal (GpuTextureSystem.SampledLayoutFor). "
+            + "5707 (rev 5652): our image's view is SimpleVkTexture.VkImageView (renamed from ImageView, "
+            + "same value); TextureReference.ImageView keeps its name. Revs 5676-5678 also draw ground "
+            + "clutter into the main viewport's depth-normal pre-pass (GroundClutterRenderer."
+            + "RenderGroundClutterDepthNormal), which samples the same material bindless handles for its "
+            + "alpha test, so a re-pointed slot now also shapes clutter depth and ambient occlusion.")]
     private Override Apply(string targetId, TextureFile file, TextureBindMode mode)
     {
         if (Program.GetRenderer() is not { } renderer)
@@ -233,7 +241,7 @@ internal sealed class ClutterTextureBridge : IDisposable
         var stockView = _live.TryGetValue(targetId, out var previous) ? previous.StockView : stock.ImageView;
         var handle = _live.TryGetValue(targetId, out var prior) ? prior.Handle : stock.BindlessHandle;
 
-        bindless.SetTexture(handle, image.ImageView);
+        bindless.SetTexture(handle, image.VkImageView, VkImageLayout.ShaderReadOnlyOptimal);
         _retire.Retire(previous?.Image);
 
         var live = new Override(targetId, file.Name, file.Version, handle, stockView, image,
@@ -249,7 +257,8 @@ internal sealed class ClutterTextureBridge : IDisposable
             return;
         try
         {
-            Program.Instance?.BindlessTextures?.SetTexture(live.Handle, live.StockView);
+            Program.Instance?.BindlessTextures?.SetTexture(live.Handle, live.StockView,
+                VkImageLayout.ShaderReadOnlyOptimal);
         }
         catch (Exception ex)
         {
@@ -277,21 +286,19 @@ internal sealed class ClutterTextureBridge : IDisposable
     ///     assets, deduplicated by id with a usage count so a shared asset is visible before binding.
     /// </summary>
     [KsaAnchor("PlanetRenderer.GroundClutterRenderer (public) → CelestialsWithGroundClutter; "
-            + "Celestial.BodyTemplate.GroundClutterReference.Ecotypes → ClutterEcotypeReference.Name / "
+            + "Celestial.BodyTemplate.GroundClutterReference.Ecotypes → ClutterEcotypeReference.Key / "
             + ".MaterialReferences → GroundClutterMaterialReference.{DiffuseReference,NormalReference,"
             + "PBRMap,OpacityMap,ThicknessMap,AlphaMap} → TextureReference.{LocalPath,Width,Height,BindlessHandle}",
         SourceFile = "KSA/PlanetRenderer.cs:389 / KSA/GroundClutterRenderer.cs:280 / "
             + "KSA/ClutterEcotypeReference.cs:13,22 / KSA/GroundClutterMaterialReference.cs / "
             + "KSA/PbrMaterialReference.cs:10 / KSA/TextureReference.cs / KSA/FileReference.cs:12",
-        Verified = "2026-09-25", GameVersion = "2026.9.22.5482", Risk = ChurnRisk.Medium,
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Medium,
         Notes = "Every member is public; the PlanetRenderer handle reuses the existing FxReflect.Terrain "
-            + "accessor, so this adds no reflection site. Both the material and the TextureReference "
-            + "may be a reference needing Get() resolution, exactly as ToGpuMaterial does. Rows are "
-            + "keyed by TextureReference.LocalPath (see KeyOf) — NOT GetRealId(), which is empty for "
-            + "every clutter texture because none of them carry an Id= attribute in the asset XML. "
+            + "accessor, so this adds no reflection site. Materials are resolved by the game; texture slots expose DataReference.Value. Rows are "
+            + "keyed by TextureReference.LocalPath (see KeyOf), preserving the published path keys. "
             + "5482: members unchanged; GroundClutterMaterialReference gained KeepBackfaceNormals (rev 5473, a "
             + "shader-variant flag) and ClutterEcotypeReference gained GetAngularDamping — neither touches a "
-            + "texture slot. The ground-clutter XML diffs change no texture path, ecotype name or material slot.")]
+            + "texture slot. 5801: ecotype identity uses Key and may differ from older Name values.")]
     private void RefreshCatalog()
     {
         if (FxReflect.Terrain(out var rendererError) is not { } planet)
@@ -325,15 +332,15 @@ internal sealed class ClutterTextureBridge : IDisposable
                 foreach (var materialRef in ecotype.MaterialReferences)
                 {
                     walk.Materials++;
-                    var material = materialRef.Get();
-                    Add(rows, walk, ecotype.Name, "diffuse", material.DiffuseReference);
-                    Add(rows, walk, ecotype.Name, "normal", material.NormalReference);
-                    Add(rows, walk, ecotype.Name, "pbr", material.PBRMap);
-                    Add(rows, walk, ecotype.Name, "opacity", material.OpacityMap);
-                    Add(rows, walk, ecotype.Name, "thickness", material.ThicknessMap);
+                    var material = materialRef;
+                    Add(rows, walk, ecotype.Key, "diffuse", material.DiffuseReference);
+                    Add(rows, walk, ecotype.Key, "normal", material.NormalReference);
+                    Add(rows, walk, ecotype.Key, "pbr", material.PBRMap);
+                    Add(rows, walk, ecotype.Key, "opacity", material.OpacityMap);
+                    Add(rows, walk, ecotype.Key, "thickness", material.ThicknessMap);
                     // Alpha arrived with KSA 2026.8.22.5348 on PbrMaterialReference; no stock clutter
                     // material authors one yet, so this slot is normally absent from the listing.
-                    Add(rows, walk, ecotype.Name, "alpha", material.AlphaMap);
+                    Add(rows, walk, ecotype.Key, "alpha", material.AlphaMap);
                 }
             }
         }
@@ -376,12 +383,12 @@ internal sealed class ClutterTextureBridge : IDisposable
 
     private static void Add(
         Dictionary<string, (string Slot, int W, int H, int Mips, int Used, SortedSet<string> Eco)> rows,
-        WalkStats walk, string ecotype, string slot, TextureReference? reference)
+        WalkStats walk, string ecotype, string slot, DataReference<TextureReference>? reference)
     {
         if (reference is null)
             return;
         walk.Slots++;
-        if (reference.Get() is not { } texture)
+        if (reference.Value is not { } texture)
         {
             walk.Unresolved++;
             return;
@@ -423,7 +430,7 @@ internal sealed class ClutterTextureBridge : IDisposable
             foreach (var ecotype in reference.Ecotypes)
                 foreach (var materialRef in ecotype.MaterialReferences)
                 {
-                    var material = materialRef.Get();
+                    var material = materialRef;
                     if (Match(material.DiffuseReference, targetId) is { } a) return a;
                     if (Match(material.NormalReference, targetId) is { } b) return b;
                     if (Match(material.PBRMap, targetId) is { } c) return c;
@@ -436,8 +443,8 @@ internal sealed class ClutterTextureBridge : IDisposable
         return null;
     }
 
-    private static TextureReference? Match(TextureReference? reference, string targetId)
-        => reference?.Get() is { } texture
+    private static TextureReference? Match(DataReference<TextureReference>? reference, string targetId)
+        => reference?.Value is { } texture
            && string.Equals(KeyOf(texture), targetId, StringComparison.Ordinal)
             ? texture
             : null;

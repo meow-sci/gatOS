@@ -408,3 +408,7 @@ to be enabled, not either paint master — and answer `EOPNOTSUPP` when `paint_t
 Sticker actions carry a third gate of their own and are vessel-agnostic: the registry id rides the
 command ordinal, so they resolve before any vessel lookup. Rules are never written into a save game.
 Mod unload clears them and restores stock rendering.
+
+KSA 5801 reserves additional habitat highlight bits. Vehicle paint now quantizes each sRGB channel
+to 6 bits (63 steps) while preserving those highlights. Input colors and rule formats stay the same;
+literal black uses the near-black blue sentinel `1/63` so zero can still mean unpainted.

@@ -3,6 +3,108 @@
 Manual pass results live here. Record machine, date, purrTTY/gatOS versions and the outcome of
 each item; failures get a short note plus the relevant `logs/qemu-*.log` excerpt.
 
+## KSA 5801 upgrade — live pass pending {#ksa-5801-upgrade}
+
+Static upgrade: 2026-11-08, supplied `2026.10.25.5707` → `2026.11.10.5801`, also adopting the
+5554/5638/5707 compatibility changes absent from this branch's 5482 starting point.
+[Evidence and automated checks](../scope/ksa-assets-and-versions.md#5801-pass).
+**No live game check below was run.** Record platform, graphics/DPI/AA/HDR settings, mod/loader/
+purrTTY versions and `/sim/status/accessors`. Use dependencies rebuilt for this game build.
+Outstanding earlier cards remain relevant and should be exercised on 5801.
+
+| Check | Result |
+|---|---|
+| Startup: inline guard installs all 8 targets before display/camera/solver hooks; no missing member or patch-binding errors. Exercise accessors, then inspect `/sim/status/accessors` and feature status/last_error. | ☐ |
+| Part paint: black/primaries and all blend modes, static/dynamic/subparts; yellow and purple habitat highlights still display correctly. Arm/disarm/re-arm, rule changes, staging/docking and optional raytraced IVA preserve stock bits and restore stock output. | ☐ |
+| EVA paint: shared/individual/semantic rules, habitat tint layering, avatar replacement, cap failure and exact conditional restore. | ☐ |
+| Display: correct colors for normal GPU blit and forced CPU fallback on the packed B10G11R11 scene; source/stream resize, HDR, CMAA2/MSAA changes, reader reconnect and fence-ring reuse. Opaque local UI leaves no black holes; F2 does not stop the stream. | ☐ |
+| Sticker center spray at 100% and 200% DPI and after resize hits the visual center; cursor spray remains aligned. Vessel/body/clutter anchors, depth occlusion, MSAA1×/multisample and secondary/editor filters still work. | ☐ |
+| Toggle thug_life and stickers repeatedly after a long warm-up; no increasing native allocation use, stale resources, incorrect depth or viewport leakage. Change AA/settings and take a high-resolution screenshot while active. | ☐ |
+| Clutter upload/bind/replace/unbind/clear restores exact textures; catalog identity uses current ecotype keys and resolved material refs; new terrain blending/depth/AO honors the override. | ☐ |
+| FX plume roster includes unused loaded templates; edit/read/reset a known template and observe all live nozzles. Unknown ID → ENOENT; missing registry → capability-local degraded/EOPNOTSUPP. Face burst meshes load and release normally. | ☐ |
+| Terrain min/max, slope, and compute-vs-hardware tessellation range write/read/reset/unload work; shared compute range is restored exactly. Trail self-shadow zero crossings rebuild; clouds apply across viewports. | ☐ |
+| Atmosphere: Earth/Mars/Titan body heights/sea-level values and environment pressure/density/q at several altitudes, above cutoff and on airless bodies. `scale_height` matches local sea-level P/(ρg), without extrapolating an exponential profile. | ☐ |
+| Habitat and EVA resource accounting: mass/propellant includes food/canisters, Air/Water tanks appear; refill restores tank/SRB/habitat/worn-suit supplies while EVA carry stores stay unchanged. Engines that ran dry relight. | ☐ |
+| Liquid/SRB mixed vessel TWR at reduced throttle and opposing nozzle thrust matches actual net thrust; stopped engines yield zero. Apply manual G limit, write throttle=1, observe capped readback and test recovery/reassertion. | ☐ |
+| Fully incapacitated crew without a probe core reports controllable=0; a probe core restores control. Life-support and near-lethal radiation stop warp/auto-warp as expected; condition-rung steps and EVA death/despawn do not break schedules or camera anchors. | ☐ |
+| Parts/variants/subparts: IDs/placement keys and module ordinals are coherent; live InstanceId weld/sticker anchors still resolve. Weld/IVA collision and scale transforms survive staging, scene changes, warp and reload. | ☐ |
+| Camera take/release, mode/FOV/time restoration and secondary/crew viewport isolation; light clone isolation, docking/undock hatch behavior, solar animation links and native audio play/stop/teardown. | ☐ |
+
+## KSA 5707 upgrade — live pass pending {#ksa-5707-upgrade}
+
+Static upgrade: 2026-10-29, `2026.10.19.5638` → `2026.10.25.5707` (changelog 5639–5703; 5704–5707
+from the decomp diff). Build, metadata survey, IL and shader checks are in the
+[pass record](../scope/ksa-assets-and-versions.md#5707-pass). **No live game check below was run.**
+Record game/mod/purrTTY versions, platform and `/sim/status/accessors`. **purrTTY must be rebuilt
+against 5707 first** — `purrTTY.Display/Ghostty/ImageTextureCache.cs` binds the removed
+`SimpleVkTexture.ImageView`, so an unrebuilt purrTTY fails on its first kitty-graphics image (and a
+5638-built gatOS fails on `Part.SubtreeModules`); neither is a fault in the rebuilt gatOS.
+
+| Check | Result |
+|---|---|
+| **Terrain range (the fix):** with tessellation on and the Terrain Editor's "Compute Tessellation" ticked (the default), write `debug/terrain/bodies/<id>/tessellation/range_m` 50 → 2000 near the surface: displaced detail visibly extends farther, the stock editor's "Range (m)" slider shows 2000, and `range_m` on a *second* body reads 2000 too. `reset` on the first body returns both to 50. Untick "Compute Tessellation" (hardware path) and repeat on one body. No `fx.terrain_tess_range` latch. | ☐ |
+| Terrain `edge_length_px`/`factor` still change tessellation density per body on both paths; `wireframe` still works with the new terrain pre-pass. | ☐ |
+| Clutter textures: bind/unbind a ground-clutter override — the user image shows in colour **and** in the clutter's depth/AO (new depth-normal pre-pass); no flicker or stale stock image. | ☐ |
+| Stickers on terrain and on ground clutter occlude/conform as before (the pre-pass now draws both); thug_life quad draws; paint on a vehicle and an EVA kitten. | ☐ |
+| `/sim/display`: complete frames with HDR **off** and, on an HDR monitor, **on** (`Settings → Display → HDR`); the stream is unaffected by HDR (it captures the linear scene). | ☐ |
+| Clouds FX: write a cloud layer field with a secondary viewport open (multi-viewport clouds, rev 5663) — the change shows in both views; `reset` restores. | ☐ |
+| `animations/<n>` on solar panels and lights (the `SubtreeModules` property change): solar/light animation links still resolve on a mixed vessel. | ☐ |
+| Time warp under radiation (crew in Jupiter's belts or a space-weather alert): `time/warp` drops to 1 and `time/auto_warp` to 0 without a gatOS command; `debug/time/warp` re-warps; welds and scheduled timelines survive the forced drop. | ☐ |
+| Bodies: `bodies/io/atmosphere/{present,height}` = `1`/`0`; Triton/Pluto report an atmosphere and Pluto a non-zero `rotation_rate`; a fuel-line-fed tank appears under `tanks/` and fills. | ☐ |
+
+The [5638 checklist](#ksa-5638-upgrade) and [5554 checklist](#ksa-5554-upgrade) are still outstanding
+and should be run on 5707.
+
+## KSA 5638 upgrade — live pass pending {#ksa-5638-upgrade}
+
+Static upgrade: 2026-10-23, `2026.10.10.5554` → `2026.10.19.5638` (changelog 5603–5637 only;
+5555–5602 from the decomp diff). Build, metadata survey, IL and shader checks are in the
+[pass record](../scope/ksa-assets-and-versions.md#5638-pass). **No live game check below was run.**
+Record game/mod/purrTTY versions, platform and `/sim/status/accessors`. **purrTTY must be rebuilt
+against 5638 first** — it (and gatOS's vendored contract copies) still reference the removed
+`Brutal.Core.Logging.dll`; an unrebuilt purrTTY fails to load and is not a gatOS fault.
+
+| Check | Result |
+|---|---|
+| Startup log shows `gatOS inline guard installed on 8 lazily patched KSA method(s)` (no "not found" warnings), before the display/camera/solver hook lines. | ☐ |
+| **Lazy patches after warm-up (the 5630 inlining risk):** fly for several minutes first, *then* enable each: mark a vessel `always_render` and back off until it would sub-pixel cull (it must keep drawing, including an EVA kitten); `always_render_iva` on → interiors visible outside IVA; place a `thug_life` entry; place/spray a sticker; arm part paint and change a rule. Each must take effect immediately at every call site, and disabling must restore stock behaviour. Repeat once after a scene/vessel switch. | ☐ |
+| `debug/plumetrail/render/self_shadow_steps`: 4 → 0 removes trail self-shadowing; 0 → 8 and `reset` (back to 4) restore it (one-frame hitch on each zero crossing only); also toggle MSAA/AA while at 0, then write 4 — self-shadow must return. No `fx.trail_rebuild` latch in `/sim/status/accessors`. | ☐ |
+| Flight computer under thrust: on an asymmetric / canted-engine vessel, hold `prograde` and an `attitude_target` while burning — the **net thrust** axis points at the target and the navball shows the offset; coasting holds body +X as before. `ctl/rotate` during a burn behaves sensibly. | ☐ |
+| `ctl/burn` on a two-stage vessel that runs the first stage dry mid-burn: warp drops to 1×, the burn stays pending, `ctl/stage` resumes it to completion. A single-stage dry burn still ends. | ☐ |
+| Warp ramp: jump `ctl/warp` from 1× to a high rung; `time/warp` reports the requested factor immediately while `time/sim_dt` ramps up over ~15–20 frames. Camera tracks with a steep `time` channel play without stalls; welds stay attached through the ramp. | ☐ |
+| Load a save containing a vessel with a removed part: it is absent from `vessels/` on every transport, its crew is back in the roster, and `active` follows the camera fallback without accessor faults. `navball/deltav` right after any load matches the active stage. | ☐ |
+| Retract a sun-tracking keyframe panel through `animations/<n>`: it finishes retracting and the vessel can go on rails. | ☐ |
+| `/sim/display` stream: complete frames with opaque UI open and across F2 (transpiler on the optimised `RenderGame`); clutter textures bind/unbind; stickers occlude correctly against multi-viewport ground clutter and draw under the new radiation belt overlay (Map View → Magnetospheres). | ☐ |
+| Camera placed inside a hull (`/sim/camera` take + local offset): note whether interiors now render without `always_render_iva` (new `RendersInterior` gate); crew portraits are unaffected by stickers/thug_life. | ☐ |
+
+The [5554 checklist](#ksa-5554-upgrade) is still outstanding and should be run on 5638.
+
+## KSA 5554 upgrade — live pass pending {#ksa-5554-upgrade}
+
+Static upgrade: 2026-10-11, `2026.9.22.5482` → `2026.10.10.5554` through 5541. Both logs,
+shipping metadata, shader validation and targeted adapter checks are in the
+[pass record](../scope/ksa-assets-and-versions.md#5554-pass). **No live game check below was run.**
+Record game/mod/purrTTY versions, platform, graphics settings and `/sim/status/accessors`.
+Rebuild purrTTY against the current assemblies before an in-game pass when its own render bindings
+need migration; gatOS's successful build does not validate an installed sibling mod.
+
+| Check | Result |
+|---|---|
+| Terrain roughness: read/write 0°, 30°, 45° and near 90° through `/sim` and HTTP/MCP; compare the stock editor, confirm round-trip and no every-other-frame flicker. Reset restores the original. Exercise multiple viewports to ensure body writes leave their terrain alignment intact. | ☐ |
+| Stickers: spray/place on hull, terrain and clutter; confirm depth conformity, alpha edges, upright texture and correct lighting, across MSAA/CMAA2/raytracing and renderer rebuild. Secondary/portrait viewports must not get the main-view decal pass; color-only resolve must remain skipped. | ☐ |
+| Clutter textures: upload, bind, replace and unbind; stock image returns, no descriptor validation error or stale image, no destruction before in-flight frames retire. Repeat sticker-image replacement/removal. | ☐ |
+| Part/EVA paint: global/template/vessel/instance precedence, static and animated parts, raytraced IVA, change/clear/disarm/rearm, staging/docking and unload; no stale cached bits, neighboring paint bleed or material leak. | ☐ |
+| Thug-life quad and `always_render{,_iva}`: depth, main/secondary views, tiny distant vessels, editor/IVA visibility and toggle restoration. `/sim/display` remains complete/current with opaque UI windows open and across F2. | ☐ |
+| Load SolSystemInterstellar or EarthOnlyInterstellar: verify Sol, Alpha Centauri barycenter and its orbiting stars, Barnard's Star and Tau Ceti appear once; parent/children/orbits are coherent and children contain no vessels. Move camera between stars: `system/name`/`sun` stay primary. Compare 9P/HTTP/MQTT/MCP catalog output. | ☐ |
+| Follow/aim/anchor a star and barycenter via `body:<id>`; canonical follow read-back remains a body ref and target-up is +Z. `camera.geo` returns EOPNOTSUPP without changing pose; unavailable track geo/ENU/LVLH holds the last good pose. Recheck ordinary planet/moon geo and vessel/part targets. Measure sub-metre camera jitter at interstellar origins separately. | ☐ |
+| Manual throttle: a high-thrust craft with a low game g-force limit retains requested `ctl/throttle` while applied engine throttle respects the cap. Raise/lower minimum throttle and confirm controls remain live; no spurious accessor degradation. | ☐ |
+| Auto burn: bound and post-periapsis escape cases, dry-engine termination, next-burn advance and warp return to 1×. Recheck TVC stability at ordinary/high warp, attitude/rcs_mode Solver writes and RCS/manual flags. | ☐ |
+| High warp and multi-star motion: discover the current ladder, sample `ut`, `sim_dt`, orbit and encounter rows during a long transfer and SoI handoff; no invalid ids/non-finite output. Verify solar tracking follows the local star. | ☐ |
+| Plume-trail edits: expansion_time round-trips and controls grouped-segment fading; clear/reset still work, trails/explosions with clouds off remain usable. Recheck cloud apply and face FX. | ☐ |
+| Welds/IVA physics, teleport/impulse/refills, audio and scheduler/camera tracks survive pause/warp/focus changes, with no unexpected `/sim/status/accessors` latch. | ☐ |
+
+Older uncompleted checklists remain historical outstanding validation; this pass does not mark them complete.
+
 ## KSA 5482 upgrade — live pass pending {#ksa-5482-upgrade}
 
 Static upgrade: 2026-09-25, `2026.9.10.5438` → `2026.9.22.5482` (43 revisions, 5439–5481, gapless).
@@ -492,7 +594,7 @@ pending a live flight.**
 | 8 | **clouds:** a shared field (`shared/transition_start_km`) re-uploads **every** layer; `echo 1 > …/<body>/reset` restores the body's original clouds; an out-of-range layer/type index answers `ENOENT` | ☐ | `Apply(layer:-1)` + errnos |
 | 9 | **terrain, global:** `echo 1 > /sim/debug/terrain/wireframe` puts all planet terrain in wireframe; `echo 0` restores it; the leaf reads back the live value | ☐ | public instance field, no reflection |
 | 10 | **terrain, per body:** `echo 0.35 > /sim/debug/terrain/bodies/<body>/tessellation/factor`, `echo 9000 > …/max_height`, `echo 45 > …/slope_roughness_deg` each visibly change the surface **with no flicker or strobing over several seconds** | ☐ | the frames-in-flight UBO mirror copy — flicker here means the mirror loop is wrong. **5348 (C3):** that mirror is now **field-wise**, not a whole-struct copy — revs 5319–5325 gave `MeshUbo` four per-frame split-double terrain anchors (`DirAnchorHi/Lo`, `DirAnchorUvHi/Lo`) that `GenerateMeshData` rewrites from the live camera every frame and the old copy was stamping over. **D9:** `tessellation/range_m`'s default moved **220 → 50** and the shader's displacement falloff moved to `range*0.75 … range*0.975`, so the documented example values read differently now |
-| 11 | **terrain:** `slope_roughness_deg` reads back the degrees written (not radians); `biomes/detail_fade_*_km` read back in km; a body with no render slot is absent from `bodies/` | ☐ | the `TanMeanSlopeRoughnessRadians` unit trap |
+| 11 | **terrain:** `slope_roughness_deg` reads back the degrees written (not radians); `biomes/detail_fade_*_km` read back in km; a body with no render slot is absent from `bodies/` | ☐ | the tangent/degree unit conversion (`TanMeanSlopeRoughness` since 5554) |
 | 12 | **terrain reset:** `echo 1 > /sim/debug/terrain/bodies/<body>/reset` restores every touched value | ☐ | pristine replay through the paired write |
 | 13 | **Animation rate:** a loop writing `emission/color0` + `emission/brightness` (and a cloud `color`) at ~20 Hz for a minute stays smooth — no frame-time spike, no command timeouts; a `/sim/ctl/batch` group of several FX leaves lands in one tick | ☐ | the "light show" bar (AGENTS.md §7) |
 | 14 | **In-game editor round-trip:** change a value in the game's own imgui editor ("Volumetric Exhausts" / "Clouds" / "Terrain Editor") — the matching `/sim` leaf reflects it within ~2 s | ☐ | the 2 s resample beat |

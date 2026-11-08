@@ -23,12 +23,16 @@ repo. Each checkout's `copy-ksa.ts` copies a specific game build out of the inst
     Content/                  game data XML (part templates that seed the values gatOS reads)
 ```
 
-Two checkouts are kept side by side for diffing:
+The current checkout and archived audited drops provide the comparison trees:
 
 | Checkout dir | Build | Date | Revisions | Role |
 |---|---|---|---|---|
-| `…/ksa-game-assemblies` | **2026.9.22.5482** | 2026-09-24 (artifact date) | 5438 → 5482; 43 logged revisions, 5439–5481 (commit `a2f724f`) | Current build / statically audited baseline; upgrade pass 2026-09-25, [5482 record](#5482-pass). Live flight validation pending. |
-| `…/ksa-game-assemblies_prev` | **2026.9.10.5438** | 2026-09-15 (artifact date) | 5402 → 5438; 35 logged revisions, 5403–5437 (commit `93eb864`) | **previous audited baseline** — upgrade pass 2026-09-14 ([`#5438-pass`](#5438-pass)): eight compile errors plus the compiler-invisible paint/IVA `AddInstance` overload and sticker colour-only resolve breaks, all fixed. CURRENT's `fromRevision` is 5438, so the two trees **chained with no gap** |
+| `…/ksa-game-assemblies` (git `4de698e`) | **2026.11.10.5801** | 2026-11-07 (artifact metadata) | 5707 → 5801; 93 logged revisions, 5708–5800 | Current statically audited target; [5801 pass](#5801-pass), 2026-11-08. Live flight validation pending. |
+| `…/ksa-game-assemblies_prev` (git `4b3e9e2`) | **2026.10.25.5707** | 2026-10-29 (artifact metadata) | 5638 → 5707; 65 logged entries through 5703 | Supplied PREVIOUS; [5707 pass](#5707-pass) recovered with its compatibility changes. |
+| (git `edda844`) | **2026.10.19.5638** | 2026-10-20 | 5554 → 5638; 5555–5602 unlogged | Historical [5638 pass](#5638-pass), recovered with its compatibility changes. |
+| (git `935a32b`) | **2026.10.10.5554** | 2026-10-07 (artifact metadata) | 5482 → 5541 → 5554; 70 logged revisions across two drops | Audited baseline for 5638; [5554 record](#5554-pass). |
+| (git archive `a2f724f`) | **2026.9.22.5482** | 2026-09-24 (artifact date) | 5438 → 5482; 43 logged revisions | Previous audited baseline for 5554; [5482 record](#5482-pass). Reconstructed with DLLs, decomp, Content and version metadata from git, since the `_prev` checkout is older. |
+| (git `93eb864`) | **2026.9.10.5438** | 2026-09-15 (artifact date) | 5402 → 5438; 35 logged revisions, 5403–5437 (commit `93eb864`) | historical audited baseline — upgrade pass 2026-09-14 ([`#5438-pass`](#5438-pass)): eight compile errors plus the compiler-invisible paint/IVA `AddInstance` overload and sticker colour-only resolve breaks, all fixed. CURRENT's `fromRevision` is 5438, so the two trees **chained with no gap** |
 | (git `57e6040`) | 2026.9.7.5402 | 2026-09-02 | 5348 → 5402 (**changelog gapped**: `version.json` logs only rev 5401, `fromRevision` 5400) | prior audited baseline — full playbook pass 2026-09-02 (see [`#5402-pass`](#5402-pass)): **three compile breaks** (the `Viewport` class rework, `DebugTrailColor` removed, `Cursor.InputRay` removed) fixed, one `/sim` node retired, two new High-risk reflection accessors, binary surface diff 907/907 member refs resolved. PREVIOUS for that diff was **`git worktree add <tmp> c465abb`** (the 5348 drop) |
 | (git `c465abb`) | 2026.8.22.5348 | 2026-08-23 | 5261 → 5348 (85 commits, revs 5262–5348) | prior baseline — full playbook pass 2026-08-23 (see [`#5348-pass`](#5348-pass)): **zero compile breaks — the first pass in the project's history with none** (5261 had ten, 5168 had four); three real breaks the compiler could not see found and fixed, plus one long-standing **pre-existing** bug diagnosed and fixed. Build source at the time was commit `c465abb`. The checkout is a **git repo whose history holds every prior drop** (`1401af7` = 5261, `13595c1` = 5056, `3106557` = 5018, `cdb7391` = 4980, `7cf5c0a` = 4892, …) — diff drops with `git diff <old>..<new>` inside it |
 | (git `1401af7`) | 2026.8.19.5261 | 2026-08-11 | 5168 → 5261 | prior side-by-side checkout — itself a **fully audited baseline** (the 5261 pass closed its own findings, [`#5261-pass`](#5261-pass)), and that pass's CURRENT `fromRevision` was 5261, so the two trees **chained with no gap** and the 5348 pass diffed them directly (no git-history fallback needed) |
@@ -37,6 +41,422 @@ gatOS was originally built against the 4680-era sources (most `[KsaAnchor]` `Ver
 2026-06-12…2026-06-23). The **4680 → 4750** diff was run through the playbook on 2026-06-27; the touched
 anchors carry `GameVersion="2026.6.9.4750"` (see
 [`../plans/FIX_CURRENT_GAPS_PLAN.md`](../plans/FIX_CURRENT_GAPS_PLAN.md)).
+
+## 5707 → 5801 upgrade pass (2026-11-08) {#5801-pass}
+
+CURRENT is `2026.11.10.5801`, artifact date 2026-11-07, assemblies commit `4de698e`.
+PREVIOUS is `2026.10.25.5707`, commit `4b3e9e2`. Both supplied trees contain matching version,
+DLL, decomp and Content artifacts. CURRENT logs 93 revisions, **5708–5800**, with `fromRevision=5707`;
+the full supplied-tree diff also covers the unlogged artifact endpoint 5801.
+
+The working gatOS branch actually started at **5482**, not 5707. Compatibility-only source and
+matching documentation were recovered from the existing 5554 (`31b3dee`), 5638 (`c036a3d`) and
+5707 (`4003c49`) passes on `origin/feature/new-packaging`. Packaging changes from that branch were
+excluded. Historical results below retain their original dates/provenance; this pass builds and
+validates the combined implementation against 5801. The 5482 source/DLL/Content baseline was also
+available from assemblies git `a2f724f` for targeted checks. This does **not** assert a gapless
+5482→5801 changelog; the earlier reports describe their missing revision windows.
+
+### Relevant changelog and confirmed fixes
+
+| Revisions / class | Evidence, impact and implemented correction |
+|---|---|
+| **5708, 5712, 5756 — references / component data** | Cross-references now use resolved `DataReference<T>.Value`; subparts/ecotypes use keys and module data moves under component templates. The post-port build exposed **25 errors** in terrain height, plume lookup, particle mesh references, atmosphere, clutter materials/textures, EVA materials and IVA meshes. Readers/writers now traverse the resolved references, terrain uses `HeightReference.Value`, plumes search their shared exhaust registry, and particle meshes are resolved before acquiring the pooled emitter. No new `/sim` paths. |
+| **5708 — reflection miss** | PREVIOUS `KSA/VolumetricExhaustTemplate.cs:56` has static `References`; CURRENT removes it and exposes internal `ModLibrary.AllExhaustTemplates` (`KSA/ModLibrary.cs:143`). `FxReflect.PlumeTemplates` now reflects that registry. Otherwise unused plume templates silently vanished and `fx.plume_templates` degraded while live-nozzle fallback masked the gap. |
+| **5800 — atmosphere API / semantic drift** | PREVIOUS `PhysicalAtmosphereReference.cs:9–90` supplied an exponential profile; CURRENT `PhysicalAtmosphereReference.cs:10–65` is authored mixture/temperature data and `PhysicalAtmosphere.cs:39–166` builds runtime layers. `BodyReader` reads `GetPhysicalAtmosphere().Height` and `ComputeConditionsAtAltitude(0)`. The retained `scale_height` field is now the local sea-level pressure scale **P₀/(ρ₀g₀)**, not a global exponential constant. `VesselReader` uses `Vehicle.ComputeDynamicPressure()` (`Vehicle.cs:3159`), still Pa. Earth's authored profile (`Content/Core/Astronomicals.xml:1608–1640`) extends the physical atmosphere to about 173 km. |
+| **5725 — render bit collision** | PREVIOUS `PartTreeRenderData.StateBit` stops at 1024; CURRENT adds yellow=2048 and purple=4096 (`PartTreeRenderData.cs:223,225`; both mesh fragment shaders consume bits 11/12). The old gatOS bits 11..31 overlap stock habitat highlighting. Paint now uses **6:6:6 sRGB in bits 13..30**, with matching CPU/GLSL encoding, black sentinel and preserved stock bits. Existing inputs/formats stay unchanged; channel quantization changes from 127 to 63 steps. |
+| **5779 — render format** | `Program.ColorFormat` (`Program.cs:227`) changes RGBA16F to `B10G11R11UfloatPack32`. The GPU blit already probes live format; the CPU fallback incorrectly allocated 8 bytes/pixel and read `Half` RGBA. Capture now uses format-aware allocation/decoding so the 4-byte packed scene does not silently corrupt the stream. |
+| **scaled-window camera — ray coordinates** | PREVIOUS `Camera.ScreenToNdc` divides by `FramebufferSize`; CURRENT divides by logical `ScreenSize` (`Camera.cs:419–427`). `StickerPicker` passes `ScreenSize/2` for camera-center spray. Cursor picking remains `Cursor.GetEgoRay`, which already uses logical coordinates. |
+| **5770, 5775 — native ownership** | Native collection finalizers were removed; `VertexInput` owns two native lists and `ShaderStages` owns its native stage list. Current `RenderTechnique.CreateShaderStages` returns a non-module-owning wrapper. Both quad/sticker pipeline `VertexInput`s and the quad's stage wrapper are explicitly disposed after synchronous pipeline creation; shared shader modules remain engine-owned. |
+
+### Inherited behavior, documented without a new adapter policy
+
+- **5722–5728:** habitats implement `ISubstanceStore`; `mass/propellant` includes food and CO₂
+  canisters, including EVA cargo, in addition to tank contents and SRB grains. The old tank/SRB
+  reconstruction identity no longer holds. `debug/refill_fuel` refills habitat supplies except EVA
+  carry stores (`Habitat.RefillAll`); Air/Water tanks appear as ordinary tank rows.
+- **5728:** `Vehicle.IsControllable` can become false when every seated kitten is incapacitated and
+  no probe core supplies control (`Vehicle.cs:667–693`). gatOS preserves its direct-write and native
+  lockout policy; there is no new command gate or errno. Re-check `controllable` during a program.
+- **5769:** `navball/twr` uses the magnitude of actual net nozzle thrust (`ComputeLiveThrust`,
+  `Vehicle.cs:7155–7165`) rather than active maximum thrust times manual throttle. Opposing engines,
+  solids and throttled liquids therefore report differently; Δv remains the active sequence value.
+- **5778:** manual G limiting can lower `_manualControlInputs.EngineThrottle` during worker prepare
+  (`Vehicle.cs:2629–2633`); `ctl/throttle` readback can fall below the last write.
+- **Life support / radiation:** warnings, condition changes and near-lethal dose can stop auto-warp,
+  force requested warp to 1 and shorten a step. The earlier 1-Sv sickness event no longer forces that
+  stop; the near-lethal event is around 3 Sv. Death can remove an EVA vessel. Universe rules can
+  disable these native systems; gatOS does not duplicate them.
+- **Part variants / references:** runtime part IDs can fall back to template IDs, while subpart IDs
+  now use placement keys (`Part.cs:1561–1583`). Removed variants/new parts shift ordinals; live
+  `InstanceId` remains the weld/sticker identity. Electrical J/W units and docking pushoff Ns remain.
+
+### Compiler-blind and full-surface review
+
+The source audit covered every `FULL_SCOPE.md` census family: readers, actuators, sampler/catalog,
+solver/menu/camera hooks, manual-input/light reflection, weld/IVA/scale transforms, render overrides,
+FX editors, paint/EVA/clutter/stickers, display and thug_life. Recovered earlier fixes include the
+optimized-JIT inline guard, per-viewport shader descriptors and compute terrain range/pristine restore.
+
+Current `Universe.ExecuteNextVehicleSolvers(double,SimStep)` (`Universe.cs:2141`) still queues after
+worker preparation; the prefix runs before state capture. Weld/IVA joins remain valid. Menu hook
+`Program.DrawProgramMenusHook()` remains at `Program.cs:4324`; camera protected setters and
+`GameViewport.OnFrame(double)` retain their order. Numerics/frame transforms have no convention drift.
+
+The private paint cache writers, nested `int[] StateBitFlags`, public invalidation and deferred
+renderer rebuild remain valid. `RenderMainPass(IViewport,CommandBuffer)` remains a unique hook;
+quad target setup follows the current format/MSAA. Sticker full-depth resolve precedes GridPass
+(`Program.cs:5292–5295`), with target/viewport/editor filtering unchanged. The display injection still
+precedes final `End()` (`Program.cs:5324`); its UI-culling getter remains present and single-caller.
+FX private handles retain types except the fixed exhaust registry. EVA reflection/material clone and
+conditional restore remain intact; current habitat tint layering requires a visual check.
+
+### Validation and remaining work
+
+- Full solution build against explicit CURRENT DLLs and a throwaway deploy: **0 warnings / 0 errors**.
+- Full suite: **1652 passed / 12 skipped / 0 failed**, across ten test projects. Skips retain the
+  existing VM-integration prerequisites; `GATOS_IT` was not enabled.
+- New regressions cover paint/highlight separation, matching six-bit CPU/GLSL encoding and duplicate
+  injection, packed/half-float CPU scene conversion, HDR clamp/NaN handling and image bounds.
+  The recovered multi-star MCP presenter regression is included.
+- Shipping-DLL metadata survey (SRM, exact signatures with inherited-member lookup): **479/479 game
+  TypeRefs and 1101/1101 MemberRefs resolve**. **113/479 referenced type surfaces changed** between
+  supplied PREVIOUS and CURRENT. This is a resolution/shape survey, not execution of native code.
+- Compiler-blind metadata probes confirm all **8** inline-guard targets, exact private paint-writer
+  signatures/nested `int[] StateBitFlags`, manual-input fields, protected camera setters, FX handles,
+  EVA/avatar chains and material-index arrays. The exhaust registry is the confirmed moved binding
+  and targets `ModLibrary.AllExhaustTemplates` in the current source.
+- JIT/IL check: KSA and Planet.Render.Core are optimized (`DebuggableAttribute=0x2`) in both supplied
+  builds, with no ReadyToRun header (`ManagedNativeHeaderDirectory.Size=0`). CURRENT has one
+  `Program.RenderGame` overload; its shipped IL ends `ldloc.1; call VkDeviceExtensions.End<CommandBuffer>;
+  ret`, preserving the transpiler's final-End injection pattern. This checks the IL/metadata;
+  it does not claim Harmony patches or Vulkan draws were executed in a live game.
+- Public docs: `pnpm build` produces **123 pages**. The pinned lockfile was preserved. Changed
+  reference links resolve to built routes. `git diff --check` passes.
+- The local decomp helper's Brutal assembly inventory was migrated (including `Brutal.ShaderC`);
+  all **31** listed DLLs exist in CURRENT. It was not run against the Windows game install.
+
+These checks cannot certify native GPU output, in-flight behavior or live reflection objects. Run the
+[5801 live checklist](../docs/VALIDATION.md#ksa-5801-upgrade), including outstanding earlier cards,
+before calling this upgrade flight-validated. New unexposed gameplay families and residual work are
+listed in [KSA_5801_FOLLOWUPS.md](../plans/KSA_5801_FOLLOWUPS.md).
+
+## 5638 → 5707 upgrade pass (2026-10-29) {#5707-pass}
+
+CURRENT is `2026.10.25.5707`, assemblies commit `4b3e9e2` (also remote `main`; `git fetch` showed no
+newer or intermediate drop). PREVIOUS is audited `2026.10.19.5638`, commit `edda844`, which is also the
+sibling `_prev` checkout. CURRENT's `fromRevision` is 5638, so the drops chain with no gap. Its
+`version.json` logs **revs 5639–5703** (65 entries); **5704–5707 have no changelog**, so the complete
+`git diff edda844 4b3e9e2 -- current/decomp current/Content` was the evidence for that tail (318 decomp
+files changed: 62 added, 2 deleted, 2 renamed; 59 Content files). The DLL *set* is unchanged (35 files
+rebuilt, none renamed), so `tools/check-dist-tests.py` and `thirdparty/index.ts` need nothing.
+
+### Confirmed changes and resolutions
+
+| Finding | Evidence / effect | Resolution |
+|---|---|---|
+| **`SimpleVkTexture.Image/ImageView` → `VkImage/VkImageView` (rev 5652, "Update to latest Brutal packages")** — the only compile break (3 errors) | `RenderCore/SimpleVkTexture.cs:75-77`: same values, renamed so the type implements `IImageSubresourceRange.VkImage`/`IImageView.VkImageView`, which moved from `RenderCore` into `Brutal.VulkanApi.Abstractions` along with `IDescriptorSetWrapper`/`IDescriptorSetLayoutWrapper` (the latter lost `DescriptorDynamicOffset` for a `DynamicOffsets` span; gatOS uses neither). | `ClutterTextureBridge.Apply`, `StickerTextureBinder.Bind` and `ThugLifeTextureFactory.ImageView` bind `VkImageView`. `KSA.Rendering.RenderImage.ImageView` and `TextureReference.ImageView` keep their names. |
+| **Compute tessellation range (revs 5654–5656, 5680)** — compiler-invisible | New `KSA.Rendering.Planet.PlanetTessellation` with `UseCompute = true` (`:61`) is the default path whenever the tessellation setting is on (default on). `PerformTessellation` (`:289`) and `PlanetFrustumCulling` (`:233`) take the range from the renderer-wide `PlanetRenderer.TessellationRange` → private `_tessellationRange` (`:326`, default 50 m), **not** the per-body `PlanetUbo.TessellationRangeMeters`. The stock editor now edits `_tessellationRange` and mirrors it into the nearby body's UBO (`:2644-2646`); at 5638 it edited the UBO field (`:2431`). Only the hardware `.tese` shaders still read the UBO field. Effect: `debug/terrain/bodies/<id>/tessellation/range_m` read back the written value but changed nothing on screen. | `TerrainActuator` writes the UBO **and** `_tessellationRange` through the new reflection handle `FxReflect.SetTessellationRange` (latch `fx.terrain_tess_range`; a miss still lands the UBO write and returns EOPNOTSUPP). Reads return `TessellationRange` while `ComputeTessellationEnabled` (both public getters), else the UBO. The shared range has its own pristine capture under the global entity; resetting a body that changed it restores it. **Under compute tessellation the range is renderer-wide: a write to any body applies to all.** New anchor (182 total). |
+| **`Part.SubtreeModules` field → property (rev 5643)** — binary-only | `Part.cs:1187` `SubtreeModules => _subtreeModules ?? Modules` (lazy, `:672`); `Connections` is now a property over a shared empty list and `Connectors` an array. Same contents as before. Source still compiles; a **5638-built** gatOS throws `MissingFieldException` in `AnimationLinks` (and `MissingMethodException` on `SimpleVkTexture.get_ImageView`) on 5707 — rebuild required. | Anchor notes only. Subparts are still created eagerly in the constructor (`CreateTemplateSubPart`, `:1537`) with `InstanceId`s, so welds, IVA, paint, stickers and `parts/` are unaffected. |
+
+### Inherited behavior, no adapter change required
+
+- **Gas tanks (5701, 5703):** `Tank.CanHold` admits a gas only when `RatedPressure > 0` (wall material
+  strength × thickness) and the gas is the mix's only reactant; the gas `Mole` gets
+  `ContainerPressure = RatedPressure` and `GetStoredMass`/`GetStoredVolume` branch on `IsGas`
+  (`Mole.IsStorable` removed). `tanks/<n>/capacity` becomes the mass at rated pressure, `fraction` stays
+  mass/capacity. Stock reactions are all liquid or solid. `debug/refill_fuel` fills a gas to rated
+  pressure through the unchanged `Mole.Refill`.
+- **Fuel-line tanks (5651):** a tank fed only by a fuel line now auto-fills with the donor's propellant —
+  new `tanks/<n>` rows and shifted ordinals on such vessels.
+- **Radiation shielding (5666):** the stock capsule gains a 500 kg polyethylene `RadiationShield`
+  (an `IInertMass`), shifting `mass/dry`, `mass/total`, TWR, Δv, CoM and MoI.
+- **Bodies (5644/5647/5648/5649):** Io, Ganymede, Triton and Pluto load from the shared library as
+  `AtmosphericBody` (`bodies/<id>/class` changes; Triton was `MinorBody`) and gain `atmosphere/`. Io and
+  Ganymede are thinner than the flight cutoff, so `atmosphere/height` clamps to 0
+  (`PhysicalAtmosphereReference.cs:51`) and flight treats them as vacuum; Triton ≈170 km and Pluto
+  ≈517 km produce non-zero `environment/*` nearby. Pluto now rotates (`LockRotationTo` Charon,
+  `rotation_rate` ≈1.14e-5 rad/s, 112.8° tilt), which also moves its moons' ecliptic state. Ids, order
+  and parents are unchanged in both Sol systems.
+- **Forced warp and step clamp (5669/5688/5697):** the game itself calls `AutoWarpStop` +
+  `SetSimulationSpeed(1)` when a crew member reaches 1 Sv acute dose (`Vehicle.cs:3166`) or a major
+  space-weather alert fires (`SpaceWeatherAlerts.cs:190`), so `time/warp` can drop to 1 and
+  `time/auto_warp_active` to 0 without a command. `Universe.LimitNextStep` (`:2648`) clips a step so it
+  lands just past a dose threshold — a third reason `time/sim_dt` < warp × dt. The 5694 step shortening
+  was reverted in 5700.
+- **Radiation deaths (5669):** `Vehicle.KillLethallyDosedCrew` destroys an EVA kitten at 4 Sv
+  (`Universe.DestroyVehicle(…, Kill)`), so its `vessels/<id>/` disappears (the existing despawn prunes
+  cover it); a crewed vessel only loses the seat.
+- **Solar (5674):** panels and trackers follow `Universe.BrightestStar` and scale by
+  `StellarBody.ComputeSunlight` (L/d²) instead of the nearest star at 1/d². No change in the default Sol
+  system (one star, luminosity 1); multi-star systems change `solar/<n>/*` and `power/produced`.
+- **Clouds (5663, multi-viewport):** `CloudRenderer` moved its targets and pipelines into per-viewport
+  `ViewportResources`; `_renderer`/`_cloudShadowsRenderer`/`_worleyNoise3dTarget` keep names and types,
+  `UpdateStaticData` still writes the single shared static layer buffer, and the stock editor block is
+  byte-identical (moved to `:2015-2223`).
+- **Clutter in the depth-normal pre-pass (5676–5678, 5689):** the main viewport's opaque pre-pass now
+  draws terrain and ground clutter, and the main passes depth-test `Equal` against it, so the resolved
+  scene depth stickers test still contains both. Clutter material bindless handles are also sampled by
+  the pre-pass alpha test, so a clutter-texture override now shapes clutter depth/AO too.
+- **HDR (5645, experimental, `GameSettings.Hdr` off by default):** `RenderHdrSceneComposite` precedes
+  `RenderFinalComposite`, which is skipped while HDR is active; the main viewport's composite target is
+  now `Program.HdrPresent`. The capture still reads the linear `R16G16B16A16SFloat` offscreen colour.
+- **Misc:** `PartModel{,Dynamic,Glass}.Get` index by template id hash (same shared-per-template model);
+  `PartTreeRenderData` caches full-part matrices but `WriteState`/`WriteDynamicState` bodies are
+  byte-identical; `KittenRenderable` lean sign fix (5671); `ViewportOptionFlags.RenderClouds`;
+  `Watts`/`Joules.Equals(object)` fixed (5667).
+- **New, not exposed (coverage gaps):** per-kitten radiation (`KittenRosterEntryData.{AcuteDose,
+  LifetimeDose,DoseRate,Retired}`, thresholds in `Radiation.cs:63-69`), environment and orbit dose rates
+  (`Radiation.ComputeDoseRates`, `TryComputeOrbitDoseRates`), part shielding
+  (`RadiationShield.GetTransmission`), star space weather and alerts (`SpaceWeather`,
+  `SpaceWeatherAlerts`, `ParticleEvents`), gas tank pressure (`Mole.ContainerPressure`,
+  `Tank.RatedPressure`), the HDR settings.
+
+### Compiler-blind and render verification
+
+- **Metadata survey** (System.Reflection.Metadata, exact signature comparison incl. base-type walk) of the
+  rebuilt mod against the shipped 5707 DLLs: **480/480 TypeRefs and 1104/1104 MemberRefs** (+2: the
+  public `PlanetRenderer.{TessellationRange,ComputeTessellationEnabled}` getters, new at 5707). The same
+  survey of an unmodified 5638 build reports exactly two misses: `SimpleVkTexture.get_ImageView` and the
+  `Part.SubtreeModules` field. A declared-member surface diff found 43 of 480 referenced types changed
+  shape; each was reviewed above or is additive.
+- **Reflection/Harmony checklist** (39 lookups): every name, type and signature is identical in 5638 and
+  5707. Changed IL sizes only: `Program.RenderGame` 4104 → 4036 B, `PartModel..ctor(Template)` 77 → 100 B
+  (adds the template-id registry; `always_render_iva`'s postfix only flips `Template.Internal`),
+  `CloudRenderer.RecreateLayerPipelines` 1720 → 164 B (gatOS never calls it).
+  `VolumetricTrailRenderer` gained `OnCloudTargetsRecreated()`; `RebuildTrail` resolves the
+  zero-argument overload by `Type.EmptyTypes`, so it stays unambiguous.
+- **JIT state:** `DebuggableAttribute` is still `0x002` on every game assembly and none is ReadyToRun; no
+  new lazily patched target, so `InlineGuard.Targets()` is unchanged.
+- **Display transpiler** re-verified on the shipped IL: tail still `ldloc.1; call
+  VkDeviceExtensions::End<CommandBuffer>(!!0); ret`, the body's only 1-arg `End` in `Brutal.VulkanApi`.
+- **Shaders:** `Content/Core/Shaders/Mesh/` (paint's `MeshIndirect*.frag`, thug_life's `UnlitMesh.*`)
+  and `Common/{Camera,TextureSet,Global}.glsl` (sticker includes) are byte-identical; `GridPass.cs`,
+  `GlobalShaderBindings.cs`, `KSA.Rendering/{RenderTarget,BarrierBatch,ImageBarrierInfo}.cs` too.
+  `ColorFormat` (R16G16B16A16SFloat) and `MaxFramesInFlight` (2) are unchanged.
+- **Terrain UBO:** `PlanetUbo`/`MeshUbo` field sets unchanged; the per-frame refresh moved into
+  `UpdateRenderUbo` and still touches only camera/texture/ocean/ring fields.
+- **Ecosystem note (not fixed here):** `../purrtty/purrTTY.Display/Ghostty/ImageTextureCache.cs:168`
+  binds the same removed `SimpleVkTexture.ImageView`; purrTTY must be rebuilt for 5707 before any
+  in-game check (kitty graphics, `/sim/display` viewing).
+
+### Validation and remaining work
+
+Full solution build: **0 warnings / 0 errors**. Full suite: **1648 passed / 12 VM-gated skips /
+0 failures**; `tools/check_runtime_bootstrap.py` passes. The audit scripts (metadata survey, shape diff,
+reflection checklist, IL dumps) lived in the session scratchpad and are not shipped. Use
+[the 5707 live checklist](../docs/VALIDATION.md#ksa-5707-upgrade) before declaring flight/render
+behavior validated.
+
+## 5554 → 5638 upgrade pass (2026-10-23) {#5638-pass}
+
+CURRENT is `2026.10.19.5638`, assemblies commit `edda844` (also remote `main`; `git fetch` showed no
+newer or intermediate drop). PREVIOUS is audited `2026.10.10.5554`, commit `935a32b`, which is also
+the sibling `_prev` checkout. CURRENT's `version.json` logs only **revs 5603–5637**
+(`fromRevision` 5602): the 48 revisions **5555–5602 have no changelog anywhere**, so for that window
+the complete `git diff 935a32b edda844 -- current/decomp current/Content` was the only evidence
+(1249 decomp files changed; 292 added, 8 deleted, 13 renamed).
+
+### Confirmed changes and resolutions
+
+| Finding | Evidence / effect | Resolution |
+|---|---|---|
+| **Brutal assembly rename (rev 5618, "Update to latest Brutal packages")** — the only compile break | `Brutal.Core.Common.dll` → `Brutal.Core.dll`; `Brutal.Core.{Collections,Logging,Maths,Memory,Numerics,Strings}.dll` → `Brutal.{…}.dll`; `Brutal.Core.Package.dll` folded in. Namespaces are unchanged and the decompiled `Brutal.Numerics` tree has **zero diff**, so double3/doubleQuat/float4x4 conventions are untouched. Without the rename every `Brutal.Numerics`/`Brutal.Logging` type is unresolved. | `gatOS.GameMod.csproj` references renamed (`Brutal.Core`, `Brutal.Logging`, `Brutal.Numerics`, `Brutal.Strings`, `Brutal.Memory`); `tools/check-dist-tests.py` fixture and `thirdparty/index.ts` DLL list follow. `check-dist.py` derives its forbidden set from the csproj, so it tracks automatically. |
+| **KSA now ships JIT-optimised (rev 5630)** — compiler-invisible | `KSA.dll` and `Planet.Render.Core.dll` `DebuggableAttribute` went `0x107` (DisableOptimizations\|EnableEditAndContinue\|…) → `0x002`. Neither is ReadyToRun. The JIT now **inlines** KSA methods. Harmony 2.4's MonoMod marks a target non-inlinable when it patches it, but cannot reach callers already compiled with an inlined copy, so a patch installed after its hot callers tier up can silently miss them. The load-time hooks (solver, menu, camera, display, `UiPixelCulling`) install in `OnFullyLoaded` before callers warm up. The **lazy** ones (`always_render` 116/110 B, `always_render_iva` ctor 77 B, `thug_life` 112 B, stickers 336 B, paint 215/249/440 B) install mid-session, and `RenderMainPass`/`ResolveAttachments` are also called from the display transpiler's `RenderGame` replacement, compiled at load. | New `Game/Ksa/InlineGuard.cs`: one empty prefix per lazily patched target under `Harmony("gatos.inline_guard")`, installed first in `OnFullyLoaded` (before `InstallDisplayHook`) and removed at unload. Every feature keeps its own lazy install/remove; every unpatch in gatOS is already id- or patch-scoped, so the guard survives them. |
+| **Trail self-shadow specialization (5555–5602 window)** | `CreateFrameResources` now writes specialization constant 6 = `SelfShadowStepCount > 0` (`VolumetricTrailRenderer.cs:874`) and `RaymarchVolumetricTrail.comp:68` zeroes `lightStepCount` when it is 0; the stock editor rebuilds on a zero crossing (`:1260-1262`, `RebuildFrameResources()` at `:558`). Without a rebuild, a write of N > 0 after the pipeline was built at 0 — including `reset` — reads back N but draws no self-shadowing. | `TrailActuator` calls the new reflection handle `FxReflect.RebuildTrail` (private `RebuildFrameResources()`, latch `fx.trail_rebuild`) only when the value crosses zero, on both the write and the pristine-restore paths. It does `Device.WaitIdle()`, so it costs a one-frame hitch. A missing method latches degraded; the field write still lands. |
+
+### Inherited behavior, no adapter change required
+
+- **TNM control frame (flight computer):** while thrusting (`Tvcs.ThrustCurrent > 0`, or an auto burn
+  / ±Δv track with thrust available) `Ctrl2Asmb` is now `Tnm2Asmb` — the helm frame rotated so +X lies
+  along the trimmed net thrust (`FlightComputer.cs:528-530,1433-1516`). Attitude tracks,
+  `attitude_target`, `ctl/rotate` axes and burns aim the net-thrust axis; coasting is unchanged;
+  navball/attitude readback stays in the helm frame. Per-gimbal TVC moved to `TvcAllocation.Solve`.
+- **Auto-burn and a dry stage:** when the active stage runs dry and a later stage exists, the burn is
+  left pending (`AutoBurnStageRanDry`, BurnMode → Manual, warp → 1×) instead of `EndAutoBurn()`;
+  the exhaustion stop is skipped on the first control step after load (`:615-619,676-682`).
+  `IgnitionTime` honours the new `BurnTarget.PlannedIgnition`, which gatOS leaves null.
+- **Sim-step growth cap:** `ApplyVehicleSolvers` sets `_maxStepSimSeconds` (2× the last step,
+  solver-cost limited) and `GetJobSimStep` clamps to it (`Universe.cs:1914-1944,2612-2628`). After a
+  large warp jump `time/warp` (requested) and `time/sim_dt` (achieved) diverge for ~15–20 frames;
+  the camera `time` channel lags on steep ramps. The weld driver's second `GetJobSimStep` call is
+  idempotent.
+- **Save loading (5632/5633):** vehicles with removed/changed parts are skipped (absent from
+  `vessels/`), their crew returned; `Camera.DeserializeSave` then follows the first vehicle or the
+  home body and may change `Program.ControlledVehicle`.
+- **Staging (5604):** inserted sequences are pre-activated, so `navball/deltav` is the active stage's
+  Δv after a load (it pointed at the next sequence before). **Tanks (5631):** auto-assigned tanks of
+  a launched saved vessel start full.
+- **Solar tracking (5611):** `SolarTrackingExtension.CurrentAngle` is wrapped to one turn, so
+  keyframe tracking panels finish retracting through `animations/<n>`. The separate `SolarTracker`
+  module behind `solar/<n>/tracker_angle` is not wrapped and still accumulates.
+- **Interior render gate:** `viewport.Mode == CameraMode.IVA` became `viewport.RendersInterior()`
+  (IVA or `ViewportStateFlags.InsideVehicle`, `ViewportEx.cs:88-95`). `always_render_iva` still works.
+- **Bodies (5621):** Neptune now loads from the shared body library with identical parameters; ids,
+  order and parents in both Sol systems are unchanged. The non-default dense system gained
+  interstellar stars/barycenters. Default-Sol anchor count is still 179.
+- **Ground clutter multi-viewport (5629):** instance data compacted and per-viewport, block renamed
+  `GroundClutterMaterialBuffer`; materials still bake `TextureReference.BindlessHandle` and shaders
+  still sample `globalTextures[...]`, so the clutter-texture bridge is unaffected; clutter still
+  writes the scene depth stickers test against. A new `RadiationBeltPass` runs after `GridPass`
+  (after the sticker postfix).
+- **Misc:** kitten boarding goes through `Universe.DestroyVehicle(…, Boarded)` (5607); a departing
+  vehicle's particle emitters are handed to the parent body (`Vehicle.HandOffEmitters`), so a FaceFx
+  burst can outlive its kitten; `ExplosionVolumeSystem.cs` deleted (now `ExplosionVolumeManager`,
+  no gatOS field touches it).
+- **New, not exposed (coverage gaps):** radiation (5623 — `Radiation.ComputeDoseRate`, magnetospheres
+  on six planets, star `SpaceWeather`, `CelestialSystem.CosmicRays`; display-only, no stored dose),
+  the active control frame (`ActiveControlFrame`/`Tnm2Asmb`), finite-burn planner state,
+  `VolumetricTrailRenderer.TrailEmissionIntensity`.
+
+### Compiler-blind and render verification
+
+- **Metadata survey** (System.Reflection.Metadata, exact signature comparison incl. base-type walk)
+  of the rebuilt mod against the shipped 5638 DLLs: **480/480 external game TypeRefs and 1102/1102
+  MemberRefs** resolve across 18 game assemblies.
+- **Reflection/Harmony checklist** via `MetadataLoadContext`: all 31 lookups (manual input fields,
+  FX handles, cloud/terrain private fields, EVA `_renderable → _characterAvatar → Core.Scale`,
+  `GpuMaterialSystem.AssetMap`, camera protected setters, paint batch fields, every patch target)
+  resolve with **identical** types/signatures in 5554 and 5638.
+- **Display transpiler** re-verified on the shipped (optimised) IL, not the decomp: the tail is still
+  `ldloc.1; call VkDeviceExtensions::End<CommandBuffer>(!!0); ret`, preceded by
+  `GpuProfiler::EndFrame` and `OnRenderGameSwapchainGrab`; `RenderGame` is 4104 B with 11 EH regions.
+- **Paint transform** run (real `PaintShaderTransform.TryInject`) on 5554 and 5638
+  `MeshIndirect.frag`/`MeshIndirectRaytraced.frag` in all three blend modes; all 16 outputs compile
+  with `glslc --target-env=vulkan1.3` against each tree's headers. 5638 adds only `SpecularAA.glsl`
+  and a roughness line after the `sampledColor` anchor; `inStateFlags` still location 4.
+- **Sticker GLSL** extracted from `StickerDecalRenderer.cs` compiles against 5638 headers (the
+  `Global.glsl` struct growth is absorbed by runtime compilation). `SceneDepthTest.glsl` is
+  GridPass's old `HiddenByScene` moved to a shared include, same semantics.
+- `thug_life`: `UnlitMesh.{vert,frag}` and shared includes have no diff; `SuperMeshRenderSystem`
+  edits are fluent vertex-input rewrites. Terrain UBO rings, cloud specialization constants (15),
+  `MaxFramesInFlight` (2) and `ColorFormat` (R16G16B16A16SFloat) unchanged.
+- **Ecosystem note (not fixed here):** the vendored `vendor/purrTTY/*.dll` and every `../purrtty`
+  project still reference `Brutal.Core.Logging`; purrTTY must be rebuilt for 5638 on its own.
+
+### Validation and remaining work
+
+Full solution build: **0 warnings / 0 errors**. Full suite: **1648 passed / 12 VM-gated skips /
+0 failures**; `python3 tools/check-dist-tests.py` passes. The audit scripts (metadata survey,
+reflection checklist, IL dumps, paint/sticker shader runs) lived in the session scratchpad and are not
+shipped. Use [the 5638 live checklist](../docs/VALIDATION.md#ksa-5638-upgrade) before declaring
+flight/render behavior validated.
+
+
+## 5482 → 5554 upgrade pass (2026-10-11) {#5554-pass}
+
+CURRENT is `2026.10.10.5554`, assemblies commit `935a32b` (also remote `main`/HEAD,
+verified with `git ls-remote`). PREVIOUS is audited `2026.9.22.5482`, commit `a2f724f`,
+extracted with `git archive` into a temporary complete comparison tree. The sibling `_prev`
+checkout contains 5438 and was **not** used as the baseline. Both comparison trees have
+`version.json`, DLLs, decompiled sources and Content. The CURRENT artifact reports a date of
+2026-10-07 despite its 2026.10.10 build identifier; this report preserves both as supplied.
+
+The intermediate `47703f3` drop (`2026.10.7.5541`, `fromRevision=5482`) and current drop
+(`fromRevision=5541`) chain without a missing drop: **70 logged revisions**, 5483–5540 and
+5542–5553. Revisions 5541/5554 are build endpoints, not omitted gameplay entries. Discovery used
+both logs and the complete `git diff a2f724f 935a32b -- current/decomp current/Content`:
+**440 changed files: 282 decomp and 158 Content**. No game-free subsystem was widened into a
+KSA dependency. New celestial rows use the existing snapshot schema and all transport projections.
+
+### Confirmed changes and resolutions
+
+| Finding | Evidence / effect | Resolution |
+|---|---|---|
+| Terrain roughness field and representation | `PlanetRenderer.PlanetUbo.TanMeanSlopeRoughnessRadians` was removed. Current `TanMeanSlopeRoughness` stores tan(angle); the stock editor now reads `atan` and writes `tan` (`PlanetRenderer.cs:2272–2275`). The old editor treated the initialized tangent as radians. | `TerrainActuator` binds the new field, uses tan/atan around the published degree value, and mirrors that field across frames. All four old field references are gone; a rename alone would have kept incorrect units. |
+| Sticker global descriptors (rev 5530) | `GlobalShaderBindings.DescriptorSet`/`DynamicOffset(int)` disappeared. The new `DescriptorSet(int)` selects an ordinary UBO set for viewport **and current resource frame**; constants moved into binding 1. | Bind `DescriptorSet(MainViewport.ShaderSlot)` with **zero dynamic offsets**, matching current `GridPass`. Shader sampler comes from `globalConstants.clampSamplerHandle`, not assumed slot 0. Set order remains global=0, depth=1, bindless=2. |
+| Bindless texture binary signatures | `AddTexture(VkImageView)` and `SetTexture(int,VkImageView)` gained an optional `VkImageLayout`. Old already-built mod MemberRefs no longer bind even though a source rebuild can fill the default. | Clutter override/restore and sticker uploads now explicitly pass `ShaderReadOnlyOptimal`, as KSA does for color textures. Rebuild is required; no new upload surface or bindless slot ownership change. |
+| Multiple stars / barycenters (revs 5493/5515) | `CelestialSystem.All` now includes `FixedStar`, `OrbitingStar` and `Barycenter`. The old reader retained only `Celestial` plus one `Universe.WorldSun`, losing the other stars and the Alpha Centauri root. `Universe.WorldSun` now selects the nearest camera star. | `BodyReader` enumerates every body type, retains orbit/parent links for orbiting stars, adds barycenter snapshots, filters runtime vessels out of cached children, and caches stable `CelestialSystem.GetWorldSun()` for the existing primary-star-named system summary. New anchor: `FromBarycenter`. |
+| Camera body resolution | `CameraTargets` accepted only `Celestial`, so stars/barycenters in the catalog could not be follow/aim/Cartesian targets; the fallback up axis was the vessel's −Z. | Accept `IParentBody` astronomicals and report `body:<id>` on read-back; body north is +Z. Keep Celestial-only geo/ENU/LVLH helpers; `camera.geo` explicitly returns EOPNOTSUPP for stars/barycenters before changing the pose. |
+| Plume-trail meaning (rev 5509) | `ExpansionTimeSeconds` and the stock `expansionTime` control survive, but `PlumeTimingProfile` now derives radius from exhaust entrainment; that setting delays lifetime fading for group-owned segments. | Preserve path/range and binding, correct `FxCatalog` help, anchor, SPEC and public reference. |
+
+### Inherited behavior, no adapter change required
+
+- **Manual throttle (5497):** requested `ctl/throttle` remains the manual input; the FC caps the
+  applied engine command using `SolveGLoadThrottleCap` (90% of `MaxGLoad`). Read engine throttle
+  for application, not proof from command acceptance. Auto burns already had this cap.
+- **Burns and control (5484, 5506, 5532, 5536, 5540, 5548–5552):** corrected post-periapsis timing,
+  persistence and warp-to-ignition margins; active-engine fuel exhaustion ends an auto burn;
+  completion/exhaustion returns warp to 1× and advances the plan. TVC becomes LQI with adaptive
+  intervals. The impulsive UT + CCI Δv input and Solver phase remain valid.
+- **Star systems (5493–5515, 5531):** lighting/solar tracking follow the nearest star, encounters and
+  flight plans can cross stellar systems, companion orbits use authored central/two-body masses,
+  and on-rails SoI transfer was fixed. Existing ECL/CCI/CCE conventions remain unchanged.
+- **High warp (5538/5539):** the final ladder includes 1/5/10/50/100 years per second and long-step
+  DOP853 integration. The intermediate special interstellar warp/RCS toggle was removed at 5516;
+  do not document that transient behavior as current. The sampler discovers the final ladder.
+- **New modules/content (5488, 5523/5524, 5537, 5542/5544):** ThermalCore, AntimatterRamCore and
+  MagneticScoop arrive with interstellar parts; existing EngineController/Tank telemetry still
+  reports ordinary engine/tank state. Scoop-specific collection telemetry and magnetic-trap capability are not exposed. Ordinary
+  tanks now reject substances requiring magnetic containment (`Tank.CanHold`); the trap tank accepts
+  them. Staging's resource fold widened from Combustor to PlumbedCore for thermal cores. New
+  collider models and the propellant-usage thruster-cache fix are inherited. No unit rename in
+  the existing module rows was found.
+- **Terrain multiview (5534):** camera-dependent anchors moved out of `MeshUbo` to
+  `PlanetViewportData.MeshViewportUbo`. The two reflected per-body mapped rings and public strides
+  still index correctly; field-wise mirroring remains valid and leaves view-local state alone.
+- **Trail rendering (5505/5509/5521/5553):** cache/entrainment/lighting changes affect appearance;
+  the exposed renderer fields remain valid. `GameAudio.cs` is unchanged. Brutal concurrency gained
+  profiling; the decompiled `Brutal.Numerics` tree is unchanged (the DLL was rebuilt), so no
+  implementation drift in the existing vector/quaternion conventions was found.
+
+### Compiler-blind and render verification
+
+The metadata survey compares exact field types and method return/parameter types against the
+shipping DLLs, rather than trusting decomp names. A saved baseline mod exposes five incompatible
+MemberRefs in 5554 (the terrain field, two global-descriptor members, two bindless methods). The
+rebuilt mod resolves **479/479 external game TypeRefs and 1102/1102 MemberRefs** (1047 direct
+TypeRef owners plus 55 generic TypeSpec owners), across 18 referenced game assemblies including
+Bepu and ImGui. Thirty-seven referenced type shapes changed; both Bepu DLLs are byte-identical.
+The explicit reflection/Harmony checklist resolves **37/37** signatures in both builds, including
+the manual input struct, light-template access, FX handles, camera protected setters, EVA scale,
+paint batch fields and permanent/dynamic patch targets. This is metadata verification, not proof
+that live objects exist or Harmony installation ran.
+
+- `PartTreeRenderData` and its cached paint writers, `PartModel`/dynamic module types, material data,
+  EVA/avatar chain, `RenderTarget`, `BarrierBatch` and `ImageBarrierInfo` are unchanged. Paint shader
+  transform markers still exist in both raster and raytraced sources.
+- `RenderMainPass(IViewport,CommandBuffer)` is still unique (`SuperMeshRenderSystem.cs:388`) and
+  called inside the game's render scope. UnlitMesh shader sources/keys and reverse-Z setup hold.
+- Stickers still hook full main resolve (`Program.cs:4932`); color-only resolve (`:4904`) is skipped.
+  `/sim/display` still sees `ColorImage` in `SampledReadVfc` (`:4945`) before the final command-buffer
+  `End()` (`:4954`). UI-mask suppression still reaches its one consumer.
+- `Vehicle.GetWorldMatrix`/`UpdateRenderData` override semantics and the IVA render gate remain
+  unchanged. Solver drain and `VehicleSolver.Wait()` still bracket the required mutable state.
+- The **actual embedded sticker GLSL** was extracted, compiled by `glslc` against 5554's shipped
+  headers and validated with `spirv-val`, both stages passing. Disassembly confirms global UBO
+  set 0/binding 0, constants set 0/binding 1, depth set 1/binding 0, textures/samplers set 2.
+
+### Validation and remaining work
+
+Full solution build: **0 warnings / 0 errors**. Full suite: **1648 passed / 12 VM-gated skips /
+0 failures**. Test execution requires localhost socket access outside the filesystem sandbox.
+The terrain seam harness passed **22/22 assertions** by invoking the real internal
+`TerrainActuator.Write`/`Read` with allocated mapped-memory rings and uninitialized engine objects:
+0°, 30°, 45°, 89°, 90° tangent storage/read-back, frame-1 mirroring and untouched unrelated field
+sentinels. This arm64 host cannot load the original x64-marked KSA assembly directly, so the harness
+used a **temporary copy with only the COFF Machine field changed to ARM64** (the same method as the
+5482 pass); IL and dependencies were unchanged, and no shipping DLL was edited. This exercises the
+adapter and memory layout, not a live renderer or game initialization. Shader compilation and metadata
+checks are GPU-free, not an in-game rendering pass. `pnpm --dir site build` passed (123 pages).
+
+A second isolated real-IL harness exercised `BodyReader.Sample` and
+`CameraTargets.TryResolve`/`Describe` with fixed Sol, an independent Alpha Centauri barycenter and
+an orbiting companion, while `Universe.WorldSun` named the companion and the barycenter's children
+included a vehicle. It verified complete body output, parent/orbit links, vessel filtering, stable
+primary-star summary, and canonical star/barycenter camera refs. It also called the real
+`CameraActuator.Execute(camera.geo)` for fixed star, orbiting star and barycenter: all returned
+Unsupported without mutating pose overrides. **10 scenario checks passed.** The committed MCP presenter test
+also verifies the existing summary/detail schemas carry this hierarchy without filtering new classes.
+Temporary audit artifacts are under `/private/tmp/gatos-upgrade-5554/` (`binary-audit`,
+`terrain-seam`, `body-harness`); they are test fixtures, not shipped game payloads.
+
+Use [the 5554 live checklist](../docs/VALIDATION.md#ksa-5554-upgrade) before declaring flight/render
+validation complete. [Follow-ups](../plans/KSA_5554_FOLLOWUPS.md) distinguish those live checks from
+optional new-module telemetry and interstellar camera precision work. No game or sibling mod was
+launched, no release was published, and the developer build deployed only into a temporary folder.
+
+---
 
 ## 5438 → 5482 upgrade pass (2026-09-25) {#5482-pass}
 
@@ -792,7 +1212,7 @@ worth re-verifying on any game update. It pulled in **new reference DLLs** and a
 |---|---|---|
 | `Brutal.Vulkan`, `Brutal.Vulkan.Abstractions`, `Brutal.Vulkan.Vma` | the Vulkan pipeline/descriptor/buffer/staging surface (`SimpleVkTexture`, `VkUtils.{UploadBufferToImage,StageAndUploadToBuffer}`, `DeviceEx.CreateSampler`, allocator/VMA staging pools) | `<Private>false</Private>`, condition-guarded on `$(KSAFolder)` like the other KSA refs |
 | `Planet.Render.Core` | `Renderer` (Device/Allocator/DynamicStateInfo/ViewportState/Graphics), `RenderTechnique.CreateShaderStages`, `Presets`/`RenderingPresets`, `Program.{GetRenderer,OffscreenTarget,SetViewport}` (was `OffScreenPass` before 5168/rev 5154) | `<Private>false</Private>`, guarded |
-| `Brutal.Core.Memory` | unmanaged buffer/staging helpers for the GPU upload path | `<Private>false</Private>`, guarded |
+| `Brutal.Memory` (was `Brutal.Core.Memory` before 5638/rev 5618) | unmanaged buffer/staging helpers for the GPU upload path | `<Private>false</Private>`, guarded |
 | `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` | `ThugLifeQuadRenderer` is `unsafe` (raw pointer work for the Vulkan buffer uploads / descriptor writes) | first use of `unsafe` in gatOS |
 
 **Pipeline assumptions baked into `ThugLifeQuadRenderer.BuildPipeline`** (any of these moving silently
@@ -982,7 +1402,7 @@ When a changelog line mentions a subsystem, open these. (Decomp paths relative t
 | Celestials / system / atmosphere / ocean | `KSA/Celestial.cs`, `KSA/StellarBody.cs`, `KSA/CelestialSystem.cs`, `KSA/IParentBody.cs`, `KSA/AtmosphereReference.cs`, `KSA/OceanReference.cs` | `Planets/…` | reads |
 | Time / warp / universe / solver hook | `KSA/Universe.cs` | — | reads, runtime |
 | Engines | `KSA/EngineController.cs`, `KSA/EngineControllerState.cs` | `Core/CorePropulsion*GameData.xml` | reads, writes |
-| Tanks / resources | `KSA/Tank.cs`, `KSA/Mole.cs` | `Core/…` | reads |
+| Tanks / resources | `KSA/Tank.cs`, `KSA/Mole.cs` (gas branch + `ContainerPressure` since 5707), `KSA/TankGeometry.cs` (`RatedPressure`), `KSA/PartTree.cs` (`GetCandidateMixes`, fuel-line donors) | `Core/…`, `Core/Materials.xml` (wall strength → rated pressure) | reads |
 | **Electrical (power/battery/solar/gen)** | `KSA/Battery.cs`, `KSA/SolarPanel*.cs`, `KSA/Generator*.cs`, `KSA/PowerConsumerState.cs`, **`KSA/Joules.cs`, `KSA/Watts.cs`, `KSA/EnergyReference.cs`, `KSA/PowerReference.cs`** | `Core/CoreElectricalAGameData.xml` | reads ✅ (G2: now W) |
 | **Docking** | `KSA/DockingPort.cs`, `KSA/InputEvents.cs` | `Core/CoreCouplingAGameData.xml` | reads ✅, writes ✅ (G1 fixed) |
 | Flight computer / attitude / burn | `KSA/FlightComputer.cs`, `KSA/BurnTarget.cs`, `KSA/NavBallData.cs` | — | writes |
@@ -996,7 +1416,8 @@ When a changelog line mentions a subsystem, open these. (Decomp paths relative t
 | **Render internals (`thug_life` quad)** | `KSA/SuperMeshRenderSystem.cs`, `KSA/Program.cs` (`GetRenderer`/`OffScreenPass`/`SetViewport`), `KSA/Camera.cs`, `KSA/Part.cs` (ego transforms); **Planet.Render.Core**, **Brutal.Vulkan(.Abstractions/.Vma)**, **Brutal.Core.Memory** | `Core/Shaders/Mesh/UnlitMesh.{vert,frag}` | reads (anchor math), writes (actions), runtime (render postfix) — **deepest / highest-churn coupling**; see [render refs](#render-refs) |
 | **Render internals (sticker decals — `/sim/paint/stickers`)** | `KSA.Rendering/RenderTarget.cs` (`ResolveAttachments`, `DepthImage`, `ColorImage`, `Extent`), `KSA/GridPass.cs` (the pass this is a port of), `KSA/Program.cs` (`OffscreenTarget`/`RenderedViewport`/`MainViewport`/`SetViewport`/`ResourceFrameIndex`/`PointClampedSampler`/`ColorFormat`/`GetRenderer`), `KSA/GlobalShaderBindings.cs`, `KSA.Rendering/{BarrierBatch,ImageBarrierInfo}.cs`, `RenderCore.Systems/BindlessTextureLibrary.cs`, `RenderCore/{ShaderModuleUtils,VkUtils}.cs`, `KSA/{Celestial,Vehicle,Part,Camera,Cursor,Ray}.cs` (anchors + picking) | `Core/DefaultAssets.xml` (`GridFrag`, for the include directory only), `Core/Shaders/Common/{Camera,Global,TextureSet}.glsl` | reads ([`ksa-read-surface.md`](ksa-read-surface.md)), writes ([`ksa-write-surface.md#stickers`](ksa-write-surface.md#stickers)), runtime ([`ksa-runtime-coupling.md#stickers-patch`](ksa-runtime-coupling.md#stickers-patch)) — gatOS's **second** render-thread draw injection; see [sticker assets](#sticker-assets) |
 | **IVA cabin physics (`/sim/debug/iva`)** | `KSA/Part.cs` (SubPart transforms + `MatrixAsmb2VehicleAsmb`), `KSA/PartModelModule.cs` + `KSA/PartModel.cs` (the `Internal` interior classifier), `KSA/MeshReference.cs` (`PositionCompare` triangle soup), `KSA/Vehicle.cs` (accelerometer/rates/CoM), `KSA/IVASeat.cs`, `KSA/Viewport.cs`; **BepuPhysics + BepuUtilities** (gatOS's own `Simulation`, never `ConstraintSim`). Context for *why* not the game's solver: `KSA/ConstraintSim.cs`, `KSA/NarrowPhaseCallbacks.cs`, `KSA/VehicleUpdateTask.cs` | `Core/CoreIVASpaceAGameData.xml`, `Core/CoreIVAPropAAssets.xml`, `Core/CoreCommandAGameData.xml` (the collider blob that rules out the game's sim), `Core/defaultvehicles/Gemini7/vehicle.xml` (the shipped prop set) | reads ([`ksa-read-surface.md#iva-physics`](ksa-read-surface.md#iva-physics)), writes ([`ksa-write-surface.md#iva-physics`](ksa-write-surface.md#iva-physics)), runtime ([`ksa-runtime-coupling.md#iva-cabin-sim`](ksa-runtime-coupling.md#iva-cabin-sim)) — **no Harmony patch, no game-solver mutation** |
-| Numerics | `Brutal.Core.Numerics/` (decomp), `Brutal.Core.Numerics.dll` | — | runtime |
+| **FX editors — terrain / clouds (`/sim/debug/{terrain,clouds}`)** | `KSA/PlanetRenderer.cs` (`PlanetUbo`/`MeshUbo`, `_renderUboMap`/`_meshUboMap`, `_tessellationRange`, the Terrain Editor UI), `KSA.Rendering.Planet/PlanetTessellation.cs` (compute tessellation, new at 5707), `KSA/PlanetFrustumCulling.cs`; `KSA.Atmosphere.Rendering/{CloudRenderer,CloudLayerRenderData,CloudShadowsRenderer}.cs` | `Core/Shaders/Planet/{ComputeTessellation.comp,PlanetTessEvaluation.tese}`, `Core/Shaders/Common/Planet.glsl` | writes, runtime |
+| Numerics | `Brutal.Numerics/` (decomp), `Brutal.Numerics.dll` (was `Brutal.Core.Numerics.dll` before 5638) | — | runtime |
 
 ---
 
@@ -1193,7 +1614,7 @@ Vulkan minimum. Modules gatOS compiles are **gatOS's** to destroy (unlike `ModLi
 happens as soon as the pipeline holds the code.
 
 **No new reference DLL and no csproj change at all.** Stickers reuse the
-`Brutal.Vulkan(.Abstractions/.Vma)`, `Planet.Render.Core`, `Brutal.Core.Memory` and
+`Brutal.Vulkan(.Abstractions/.Vma)`, `Planet.Render.Core`, `Brutal.Memory` (ex-`Brutal.Core.Memory`) and
 `<AllowUnsafeBlocks>` set the `thug_life` quad already pulled in ([render refs](#render-refs)), the
 `Brutal.ShaderC` reference vehicle paint already needed (namespace `Brutal.ShaderCApi`, for
 `ShaderException`), and the `Brutal.Texture`/`Brutal.Ktx` decode set the clutter overrides added.

@@ -10,9 +10,40 @@ public sealed class PaintTests
         Assert.Multiple(() =>
         {
             Assert.That(effective.R, Is.EqualTo(1));
-            Assert.That(effective.G, Is.EqualTo(64d / 127).Within(1e-12));
+            Assert.That(effective.G, Is.EqualTo(32d / 63).Within(1e-12));
             Assert.That(effective.B, Is.Zero);
         });
+    }
+
+    [Test]
+    public void Bits_KeepStockFlagsAndTopBitSeparate()
+    {
+        const int stockMask = (1 << 13) - 1;
+        var colors = new[] { new PaintColor(0, 0, 0), new PaintColor(1, 1, 1),
+            new PaintColor(1, 0, 0), new PaintColor(0, 1, 0), new PaintColor(0, 0, 1) };
+        foreach (var color in colors)
+        {
+            var paint = PaintBits.Encode(color);
+            Assert.That(paint & stockMask, Is.Zero);
+            Assert.That(paint, Is.GreaterThan(0)); // bit 31 remains unused
+            Assert.That(PaintBits.Decode(paint | stockMask | int.MinValue), Is.EqualTo(PaintBits.Decode(paint)));
+        }
+        Assert.That(PaintBits.Decode(stockMask | int.MinValue), Is.EqualTo(new PaintColor(0, 0, 0)));
+        Assert.That(PaintBits.Encode(new PaintColor(0, 0, 0)), Is.EqualTo(1 << 13));
+    }
+
+    [Test]
+    public void ShaderTransform_DecodesSixBitChannelsAndKeepsOriginalMarker()
+    {
+        const string source = "layout(location=4) in flat uint inStateFlags;\nvec3 sampledColor = vec3(1);\n";
+        Assert.That(PaintShaderTransform.TryInject(source, PaintBlendMode.Replace, out var result, out _), Is.True);
+        Assert.That(result, Does.Contain("(inStateFlags >> 13u) & 0x3FFFFu"));
+        Assert.That(result, Does.Contain("(gatosPaintPacked >> 12u) & 0x3Fu"));
+        Assert.That(result, Does.Contain("(gatosPaintPacked >> 6u) & 0x3Fu"));
+        Assert.That(result, Does.Contain("1.0 / 63.0"));
+        const string previousMarker = "// --- gatOS paint: state bits 11..31 ---";
+        Assert.That(PaintShaderTransform.TryInject(previousMarker, PaintBlendMode.Replace, out var unchanged, out _), Is.True);
+        Assert.That(unchanged, Is.EqualTo(previousMarker));
     }
 
     [TestCase(PaintBlendMode.Multiply, "sampledColor *= gatosPaint")]

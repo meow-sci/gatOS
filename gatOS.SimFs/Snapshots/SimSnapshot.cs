@@ -114,7 +114,7 @@ public sealed record SimSnapshot(
 /// <param name="RadarAltitude">Radar altitude, meters.</param>
 /// <param name="MassTotal">Total mass, kg.</param>
 /// <param name="MassDry">Dry mass, kg.</param>
-/// <param name="MassPropellant">Propellant mass, kg.</param>
+/// <param name="MassPropellant">KSA substance-store mass, kg; includes habitat consumables as well as fuel and SRB grains.</param>
 /// <param name="Orbit">Orbit elements; null when not meaningfully in orbit.</param>
 /// <param name="Engines">Engines, by index.</param>
 /// <param name="Tanks">Tanks, by resource.</param>
@@ -166,11 +166,9 @@ public sealed record VesselSnapshot(
 
     /// <summary>
     ///     Whether KSA will accept flight-control + flight-computer commands for this vessel
-    ///     (<c>Vehicle.IsControllable</c>: has a Control Module, or the debug override). A vessel
-    ///     reading <c>0</c> here silently ignores throttle/stage/attitude/burn/RCS/ignite — gatOS
-    ///     does not gate; it relies on KSA's own lockout, so this is the pre-check flag for guests
-    ///     and autopilots. The player-controlled vessel is always controllable. (KSA 2026.6.9.4750,
-    ///     rev 4699.)
+    ///     (<c>Vehicle.IsControllable</c>). Since KSA 5801, incapacitated crew without a probe core
+    ///     can remove control even from the currently controlled vessel. gatOS preserves its
+    ///     direct-write/native-lockout policy; guests should re-check this flag during a flight.
     /// </summary>
     public bool Controllable { get; init; }
 
@@ -805,7 +803,7 @@ public sealed record FxEditorsSnapshot
 /// <param name="PitchDeg">Pitch, degrees.</param>
 /// <param name="YawDeg">Yaw (heading), degrees.</param>
 /// <param name="RollDeg">Roll, degrees.</param>
-/// <param name="ThrustWeightRatio">Current thrust-to-weight ratio.</param>
+/// <param name="ThrustWeightRatio">Actual net nozzle thrust divided by local weight (KSA 5801+).</param>
 /// <param name="DeltaVVacuumMs">Remaining vacuum delta-V, m/s.</param>
 /// <param name="Frame">The navball reference frame ("EclBody", "Lvlh", …).</param>
 /// <param name="SpeedMs">The navball speed readout, m/s.</param>
@@ -829,7 +827,7 @@ public sealed record EnvironmentSnapshot(
 /// <summary>One celestial body's catalog entry (<c>/sim/bodies/&lt;id&gt;</c>).</summary>
 /// <param name="Id">The body id.</param>
 /// <param name="Class">"Planet", "Moon", "Star", ….</param>
-/// <param name="ParentId">The parent body id, or null for the root star.</param>
+/// <param name="ParentId">The parent body id, or null for an independent root star or barycenter.</param>
 /// <param name="ChildIds">Ids of orbiting bodies.</param>
 /// <param name="Mass">Mass, kg.</param>
 /// <param name="MeanRadius">Mean radius, meters.</param>
@@ -838,7 +836,7 @@ public sealed record EnvironmentSnapshot(
 /// <param name="RotationRateRadS">Sidereal rotation rate, rad/s.</param>
 /// <param name="PositionEcl">Position in the system ecliptic frame, meters.</param>
 /// <param name="VelocityEcl">Velocity in the system ecliptic frame, m/s.</param>
-/// <param name="Orbit">Orbit elements about the parent, or null for the root star.</param>
+/// <param name="Orbit">Orbit elements about the parent, or null for an independent root.</param>
 /// <param name="Atmosphere">Atmosphere reference, or null when airless.</param>
 /// <param name="Ocean">Ocean reference, or null when dry.</param>
 public sealed record BodySnapshot(
@@ -859,7 +857,7 @@ public sealed record BodySnapshot(
 
 /// <summary>A body's atmosphere reference.</summary>
 /// <param name="HeightM">Atmosphere boundary height above the surface, meters.</param>
-/// <param name="ScaleHeightM">Scale height, meters.</param>
+/// <param name="ScaleHeightM">Local sea-level pressure scale height P/(density * gravity), meters; not a global exponential profile (KSA 5801+).</param>
 /// <param name="SeaLevelPressurePa">Sea-level pressure, pascals.</param>
 /// <param name="SeaLevelDensityKgM3">Sea-level density, kg/m³.</param>
 public sealed record AtmosphereSnapshot(
@@ -870,7 +868,7 @@ public sealed record AtmosphereSnapshot(
 public sealed record OceanSnapshot(double DensityKgM3);
 
 /// <summary>The current star-system summary.</summary>
-/// <param name="Name">The system name.</param>
+/// <param name="Name">The primary star name, retained for the published system/name path.</param>
 /// <param name="HomeBodyId">The home body id, or null.</param>
 /// <param name="SunId">The primary star id, or null.</param>
 public sealed record SystemSnapshot(string Name, string? HomeBodyId, string? SunId);

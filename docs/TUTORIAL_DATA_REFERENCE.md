@@ -127,7 +127,7 @@ running a loop, switch them to the atomic `telemetry` doc and explain *why* (con
 | orbit | `orbit/{apoapsis,periapsis,ecc,inc,sma,period,true_anomaly,time_to_ap,time_to_pe}` | `orbit.{ap,pe,ecc,inc,sma,period,ta,t_ap,t_pe}` | m / deg / s |
 | parent body | `parent` | `parent` | the id the CCI frame centers on |
 | situation | `situation` | `sit` | string (`Prelaunch`/`Landed`/`Freefall`/`Flying`, `[Flags]` → may be composite) |
-| can we command it? | `controllable` | `controllable` | `1` iff KSA accepts control (has a Control Module) — **pre-check this**; a `0` vessel silently ignores throttle/attitude/etc. |
+| can we command it? | `controllable` | `controllable` | `1` iff KSA accepts control (5801: crew incapacitation can remove it without a probe core) — **pre-check this**; a `0` vessel silently ignores throttle/attitude/etc. |
 
 Full per-module surface (engines, tanks, rcs, solar, lights, docking, decouplers, animations, parts,
 power/battery, navball, environment) is in [SPEC §3.4](../SPEC_9P_FILESYSTEM.md). Per-module dirs
@@ -145,7 +145,7 @@ any time-warp. Your program is mission control; the flight computer flies. Every
 
 | File | Write | Meaning |
 |---|---|---|
-| `ctl/throttle` | `0..1` | Manual throttle fraction (read = current setpoint). |
+| `ctl/throttle` | `0..1` | Requested manual throttle fraction (read = current setpoint; KSA 5554 may cap applied engine throttle at the vessel g-force limit). |
 | `ctl/ignite` | `1` | Light the active engines (one-shot). |
 | `ctl/shutdown` | `1` | Cut the active engines (one-shot). |
 | `ctl/engine` | `0`/`1` | Ignition **master** you can read back: read = live `EngineOn`, write `1`=ignite/`0`=shutdown. Prefer this for a UI toggle so it mirrors true game state. |
@@ -172,7 +172,9 @@ The single most important choice in a flight tutorial:
    ```sh
    echo "0 0 0 1" > /sim/vessels/active/ctl/attitude_target   # x y z w
    ```
-   The autopilot points body **+X** (the nose/thrust axis) along `transform(+X, q)` in CCI. Building
+   The autopilot points body **+X** (the nose/thrust axis) along `transform(+X, q)` in CCI. (Since KSA
+   5638, while thrusting it points the **net-thrust axis** instead — identical on a symmetric stack,
+   offset on canted/asymmetric engines.) Building
    `q` correctly is the crux of the intermediate tutorials — see §5 and the verbatim helper in the
    [`tutorials` skill's `snippets.md`](../.agents/skills/tutorials/snippets.md).
 
@@ -180,7 +182,7 @@ The single most important choice in a flight tutorial:
 
 | File | Write | Meaning |
 |---|---|---|
-| `ctl/burn` | `ut dvx dvy dvz` | Schedule an impulsive maneuver at sim time `ut` with a **CCI** Δv vector; the autopilot orients and executes it. Great for transfer/circularization without hand-flying. |
+| `ctl/burn` | `ut dvx dvy dvz` | Schedule an impulsive maneuver at sim time `ut` with a **CCI** Δv vector; the autopilot orients and executes it. Great for transfer/circularization without hand-flying. Since KSA 5638 a burn whose stage runs dry (with a later stage left) waits for `ctl/stage` instead of ending. |
 
 ### 4.4 The phase gotcha every attitude/burn tutorial must state
 
@@ -264,7 +266,10 @@ Engine constants (`engines/<n>/vac_thrust`, `isp`, `min_throttle`) are read the 
 after staging, since the active engine set changes. Aggregate active thrust as `Σ vac_thrust` over
 active engines and thrust-weighted Isp as `Σ(thrust·isp)/Σthrust`.
 
-Body catalog + constants require `telemetry_bodies=true` (default on). See [SPEC §3.3](../SPEC_9P_FILESYSTEM.md).
+Body catalog + constants require `telemetry_bodies=true` (default on). KSA 5554 catalogs all fixed
+and orbiting stars plus barycenters (`class=Barycenter`, zero radius, no surface). Follow parent links;
+there may be several independent roots. `system/name` and `system/sun` remain the primary star id,
+independent of the camera's nearest lighting star. See [SPEC §3.3](../SPEC_9P_FILESYSTEM.md).
 
 ---
 
@@ -424,7 +429,9 @@ Tutorials often need to *place* a vessel before demonstrating control. `debug/**
   Full semantics: [SPEC §6](../SPEC_9P_FILESYSTEM.md).
 - **Refuel / batteries** — `echo 1 > /sim/debug/vessels/<id>/refill_fuel` (and `refill_battery`). Since KSA
   2026.9.22.5482 a refill also re-lights an engine that had run dry.
-- **Set time-warp** — `echo 100 > /sim/debug/time/warp`.
+- **Set time-warp** — `echo 100 > /sim/debug/time/warp`. Since KSA 2026.10.25.5707 the game itself can drop
+  warp back to 1× (crew radiation sickness, space-weather alerts), so a program that warps to an event should
+  re-check `time/warp` rather than assume it held.
 - **Switch controlled vessel** — `echo Polaris > /sim/debug/control_vessel` (focuses + takes control).
 
 Other `debug/**` surface (welds, thug_life, always_render_iva) is cosmetic/advanced and cataloged in
@@ -433,7 +440,7 @@ editors** (the game's built-in render editors as files, one writable leaf per kn
 bonus material, animatable at 10–60 Hz, every entity has a `reset`):
 
 - `debug/engineplume/templates/<id>/…` — engine plume look; **per template, shared** by every nozzle using it.
-- `debug/plumetrail/render/…` — the exhaust trail renderer; **global** (plus a one-shot `clear`). Since KSA 5438, global raymarch settings also affect explosion volumes; `clear` only removes trails. Since KSA 2026.9.22.5482 trails and explosions also draw on airless bodies and with clouds off.
+- `debug/plumetrail/render/…` — the exhaust trail renderer; **global** (plus a one-shot `clear`). Since KSA 5438, global raymarch settings also affect explosion volumes; `clear` only removes trails. Since KSA 2026.9.22.5482 trails and explosions also draw on airless bodies and with clouds off. At 5554, `render/expansion_time` delays grouped-segment lifetime fading; exhaust entrainment drives radius growth.
 - `debug/clouds/bodies/<body>/layers/<n>/…` — a body's cloud layers and cloud types (with clouds turned off in the game's settings, writes apply but draw nothing).
 - `debug/terrain/wireframe` + `debug/terrain/bodies/<body>/…` — terrain height range, tessellation, biome fades (a live height-range edit reaches the distant-planet sphere only when that renderer is rebuilt, KSA 2026.9.22.5482+).
 
@@ -578,3 +585,12 @@ undocking or reload. Restore the intended scale before saving a cosmetic experim
 
 `debug/fx/spawn` keeps its grammar and four profiles. Their particle motion now follows density-based
 buoyancy with zero authored drag, calibrated at 1.225 kg/m³; below 100 Pa all receive local gravity.
+
+### KSA 5801 value semantics
+
+`mass/propellant` includes habitat food/CO₂ canisters as well as tanks and SRB grains; habitat stores
+have no dedicated rows. `debug/refill_fuel` refills them too, except EVA carry supplies.
+`navball/twr` uses actual thrust, so engines off means zero. Atmosphere profiles are layered;
+`bodies/<id>/atmosphere/scale_height` is the local sea-level value `P₀/(ρ₀g₀)` rather than a global
+exponential constant. Life-support failures can remove controllability or force warp down; keep
+checking the reads during a program.

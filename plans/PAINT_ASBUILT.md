@@ -1,14 +1,14 @@
 # gatOS paint — as built and maintenance contract
 
-Status: code complete; live KSA validation pending. Baseline audited: KSA `2026.9.22.5482` (part-paint
-seam rebuilt for the cached `PartTreeRenderData` at that pass; EVA/texture/sticker halves last
-changed at `2026.8.19.5261`–`2026.9.10.5438`).
+Status: code complete; live KSA validation pending. Baseline audited: KSA `2026.11.10.5801`. The cached `PartTreeRenderData`
+seam was introduced at 5482; 5801 moves paint above stock highlight bits, resolves the new material
+references, fixes logical-pixel picking and adopts explicit native pipeline temporary ownership.
 
 ## Purpose and ownership
 
 Paint is a vertical slice with a deliberately narrow game boundary:
 
-- `gatOS.Paint/` is game-free: normalized sRGB, `multiply|tint|replace`, 7:7:7 state-bit encoding,
+- `gatOS.Paint/` is game-free: normalized sRGB, `multiply|tint|replace`, 6:6:6 state-bit encoding,
   immutable snapshots, precedence, and the pure GLSL source transformation.
 - `gatOS.SimFs/SimFsTree.cs` owns the `/sim/paint` and per-vessel/per-part filesystem grammar. HTTP
   `/v1/fs/...` and MQTT `gatos/sim/...` derive from that tree; they do not implement paint again.
@@ -55,9 +55,11 @@ inserts after the `vec3 sampledColor ...;` declaration and requires the `inState
 Failure disarms paint immediately, falls back to the stock compile for that invocation, schedules a
 second deferred stock rebuild, and exposes `degraded` plus `last_error` in paint status.
 
-Colour is quantized in sRGB to 7:7:7 and packed into `PartModel.PerInstanceData.StateBitFlag` bits
-11..31. Zero means unpainted, so literal black encodes as packed value `1`. The current game uses
-only bits 0..10 (`PartTreeRenderData.StateBit` 1..1024; `Compose` ORs the per-viewport 0x10/0x20).
+Colour is quantized in sRGB to **6:6:6**, packed into `PartModel.PerInstanceData.StateBitFlag` bits
+**13..30** (5801). Zero means unpainted, so literal black encodes as packed value `1` (blue 1/63).
+Stock bits **0..12**, including habitat yellow/purple highlights at 11/12, are preserved; bit 31
+is unused. The earlier 7:7:7 bits 11..31 encoding collides with those new highlights. The historical
+shader marker is retained only to detect duplicate injection; it no longer describes the bit layout.
 
 **The seam (since KSA 5482, rev 5456).** Part render data is a per-tree cache,
 `PartTree.RenderData` (`PartTreeRenderData`). `PartTree.UpdateRenderData` calls `EnsureBuilt` once per
@@ -205,7 +207,7 @@ On every KSA baseline change, re-audit all of these even if compilation is green
 2. `MeshIndirect.frag` and optional raytraced path/id, the `vec3 sampledColor` anchor,
    `inStateFlags`, `gammaToLinear`, include behavior, and all feature variants.
 3. every stock write/use of `StateBitFlag` (the `PartTreeRenderData.StateBit` constants, the shared
-   per-viewport flags `Compose`/`ComposeDynamic` OR in, and both shaders); bits 11..31 must remain
+   per-viewport flags `Compose`/`ComposeDynamic` OR in, and both shaders); bits 13..30 must remain
    free. Confirm the static/dynamic `PerInstanceData` layout/stride and signed OR behavior.
 4. call topology `PartTree.UpdateRenderData` → `PartTreeRenderData.EnsureBuilt` →
    `Compose`/`ComposeDynamic`/`ComposeGlass`, and that `WriteState(Batch,int,Part)` /

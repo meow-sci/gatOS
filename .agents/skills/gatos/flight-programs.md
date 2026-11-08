@@ -76,7 +76,7 @@ Hold control (stop writing, keep last command, show a banner) when any of these 
 | Condition | Read | Why |
 |---|---|---|
 | **Paused** | `time/sim_dt == 0` | no physics advancing; integrating a Δt of 0 is meaningless |
-| **Time-warp** | `time/warp > 1` (or `telemetry.warp`) | on-rails / fast physics; closed-loop control is only sound near 1× |
+| **Time-warp** | `time/warp > 1` (or `telemetry.warp`) | on-rails / fast physics; closed-loop control is only sound near 1×. Since KSA 5707 the game can also force warp back to 1× by itself (crew radiation sickness, space-weather alerts) — re-check it, don't assume a warp you set held |
 | **Stale telemetry** | `telemetry.seq` unchanged since last tick | the host sampler hasn't published a new frame |
 | **Non-finite / missing** | `!isFinite(x)` or empty | a closed gate / absent module yields `0`/empty |
 
@@ -163,7 +163,10 @@ embodied there:
 2. **The attitude-output path** — each tick the solver yields a thrust **direction** in CCI; the
    program turns it into the Body→CCI quaternion (body +X = thrust) using KSA's exact quaternion
    arithmetic and writes `ctl/attitude_target`, plus `ctl/throttle = |u|·mass/thrust_max`, plus
-   `ctl/ignite`.
+   `ctl/ignite`. Since KSA 5638 the flight computer aims the **net-thrust axis** at that target while
+   engines are thrusting, which is exactly what a thrust-direction solver wants — but on a canted or
+   asymmetric stack `attitude/quat` will then read back offset from the target during the burn.
+   An auto `ctl/burn` whose stage runs dry (with a later stage left) now pauses until `ctl/stage`.
 3. **Re-solve every tick (MPC)** — apply only the first command of each fresh solve; re-plan on new
    state. Handle **infeasibility** (hold retrograde, throttle 0) rather than writing garbage.
 4. **A real state machine** — Idle → Burn (G-FOLD) → Terminal (UPFG handoff, latched) → Touchdown,

@@ -107,9 +107,9 @@ internal sealed unsafe class ThugLifeQuadRenderer : IDisposable
             + "ModLibrary.Get<ShaderReference>(\"UnlitMeshVert\"/"
             + "\"UnlitMeshFrag\"); RenderTechnique.CreateShaderStages; Presets/RenderingPresets; "
             + "Renderer.{Device,Allocator,DynamicStateInfo,ViewportState,Graphics}; VkUtils.StageAndUploadToBuffer",
-        SourceFile = "KSA/Program.cs:456 / KSA.Rendering/RenderTarget.cs:356 / KSA/ModLibrary.cs / "
+        SourceFile = "KSA/Program.cs:522 / KSA.Rendering/RenderTarget.cs:361 / KSA/ModLibrary.cs / "
             + "KSA/RenderingPresets.cs / Planet.Render.Core / Brutal.Vulkan*",
-        Verified = "2026-09-25", GameVersion = "2026.9.22.5482", Risk = ChurnRisk.High,
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.High,
         Notes = "Builds the GPU pipeline for the thug-life quad against KSA's offscreen scene target + stock "
             + "UnlitMesh shaders. Deepest render-internals coupling in gatOS; off by default and self-disables "
             + "on fault. Rev 5154 moved offscreen rendering off VkRenderPass/framebuffers onto Vulkan dynamic "
@@ -127,7 +127,7 @@ internal sealed unsafe class ThugLifeQuadRenderer : IDisposable
             + " 5482: RenderTarget.cs, UnlitMesh.{vert,frag}, Common/{Shared,Camera,TextureSet,Global}.glsl and "
             + "DefaultAssets.xml are byte-identical (no Brutal decomp diff); depth stays D32SFloat (Program.cs:795); "
             + "Program.OffscreenTarget moved :457 -> :456. Common/Lighting.glsl changed (rev 5472 BRDF) but UnlitMesh "
-            + "does not include it.")]
+            + "does not include it. 5801: dispose native VertexInput and ShaderStages after synchronous pipeline creation; shader stages do not own the shared modules.")]
     private static VkPipeline BuildPipeline(DeviceEx device, Renderer renderer, VkPipelineLayout layout)
     {
         var shaderRefs = new[]
@@ -135,9 +135,10 @@ internal sealed unsafe class ThugLifeQuadRenderer : IDisposable
             ModLibrary.Get<ShaderReference>("UnlitMeshVert"),
             ModLibrary.Get<ShaderReference>("UnlitMeshFrag"),
         };
-        var stages = RenderTechnique.CreateShaderStages(device, shaderRefs.AsSpan());
+        using var stages = RenderTechnique.CreateShaderStages(device, shaderRefs.AsSpan());
 
-        var vertexInput = new VertexInput(1, 2)
+        using var vertexInput = new VertexInput(1, 2);
+        vertexInput
             .AddBinding(0, ByteSize.Of<QuadVertex>(), VkVertexInputRate.Vertex)
             .AddAttribute(0, 0, VkFormat.R32G32B32SFloat, ByteSize.Zero)
             .AddAttribute(1, 0, VkFormat.R32G32SFloat, ByteSize.Of<float3>())

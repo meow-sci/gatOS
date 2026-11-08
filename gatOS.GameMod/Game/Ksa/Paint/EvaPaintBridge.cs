@@ -167,8 +167,8 @@ internal static class EvaPaintBridge
 
     [KsaAnchor("GpuMaterialSystem.CreateObject; AssetManager.AssetMap; GpuObjectAssetRef.Dispose -> Free; MaterialData layout",
         SourceFile = "KSA/GpuMaterialSystem.cs / GpuObjectSystem.cs / AssetManager.cs / MaterialData.cs",
-        Verified = "2026-08-15", GameVersion = "2026.8.19.5261", Risk = ChurnRisk.High,
-        Notes = "Pool capacity is fixed at 512; stock buffer is not TransferSrc and must not be read back.")]
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.High,
+        Notes = "Pool capacity is fixed at 512; stock buffer is not TransferSrc and must not be read back." + " 5801: material lookup returns the resolved asset and texture slots use DataReference.Value.")]
     private static Clone CreateClone(CloneKey key, PaintColor color)
     {
         var system = Program.Instance.MaterialSystem;
@@ -205,16 +205,16 @@ internal static class EvaPaintBridge
             };
         }
 
-        var material = ModLibrary.Get<PbrMaterialReference>(id).Get();
+        var material = ModLibrary.Get<PbrMaterialReference>(id);
         return new MaterialData
         {
-            AlbedoTexture = material.DiffuseReference?.Get().BindlessHandle ?? texture.DefaultWhiteTexture.BindlessHandle,
+            AlbedoTexture = material.DiffuseReference?.Value?.BindlessHandle ?? texture.DefaultWhiteTexture.BindlessHandle,
             Sampler = texture.SamplerRepeatHandle,
             AlbedoColor = float4.One,
-            NormalTexture = material.NormalReference?.Get().BindlessHandle ?? texture.DefaultWhiteTexture.BindlessHandle,
-            RoughMetallicAOTexture = material.PBRMap?.Get().BindlessHandle ?? texture.DefaultWhiteTexture.BindlessHandle,
+            NormalTexture = material.NormalReference?.Value?.BindlessHandle ?? texture.DefaultWhiteTexture.BindlessHandle,
+            RoughMetallicAOTexture = material.PBRMap?.Value?.BindlessHandle ?? texture.DefaultWhiteTexture.BindlessHandle,
             RoughnessMetalScale = float4.One,
-            EmissiveTexture = material.EmissiveMap?.Get().BindlessHandle ?? texture.DefaultBlackTexture.BindlessHandle,
+            EmissiveTexture = material.EmissiveMap?.Value?.BindlessHandle ?? texture.DefaultBlackTexture.BindlessHandle,
         };
     }
 

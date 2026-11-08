@@ -5,6 +5,7 @@ namespace gatOS.Paint;
 /// <summary>Pure transformation of KSA's part fragment shader source.</summary>
 public static class PaintShaderTransform
 {
+    // Keep the original marker so an already-injected shader is never injected a second time.
     private const string Marker = "// --- gatOS paint: state bits 11..31 ---";
 
     /// <summary>Injects the paint block immediately after the sampledColor declaration.</summary>
@@ -49,13 +50,13 @@ public static class PaintShaderTransform
 
     {{Marker}}
     {
-        uint gatosPaintPacked = inStateFlags >> {{PaintBits.Shift}}u;
+        uint gatosPaintPacked = (inStateFlags >> {{PaintBits.Shift}}u) & 0x3FFFFu;
         if (gatosPaintPacked != 0u)
         {
             vec3 gatosPaint = gammaToLinear(vec3(
-                float((gatosPaintPacked >> 14u) & 0x7Fu),
-                float((gatosPaintPacked >> 7u) & 0x7Fu),
-                float( gatosPaintPacked        & 0x7Fu)) * (1.0 / 127.0));
+                float((gatosPaintPacked >> 12u) & 0x3Fu),
+                float((gatosPaintPacked >> 6u) & 0x3Fu),
+                float( gatosPaintPacked        & 0x3Fu)) * (1.0 / 63.0));
 {{apply}}
         }
     }

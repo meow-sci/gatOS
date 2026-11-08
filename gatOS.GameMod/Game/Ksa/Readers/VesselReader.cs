@@ -36,8 +36,8 @@ internal static class VesselReader
     private static bool _enrichErrorLogged;
 
     [KsaAnchor("Vehicle core state (Id/Situation/GetPositionCci/OrbitalSpeed/masses/attitude)",
-        SourceFile = "KSA/Vehicle.cs", Verified = "2026-09-02", GameVersion = "2026.9.7.5402", Risk = ChurnRisk.Low,
-        Notes = "Verified at M9; Name = Id (KSA has no separate display name). 5402: Vehicle gained IsDebris (Class => IsDebris ? \"Debris\" : \"Vehicle\") — KSA's new part-failure system spawns fragment vehicles ('<id>_N' via GenerateSplitId, from Vehicle.Split per severed connection) and single-part debris (SpawnSubPartDebris) as ordinary Vehicles in CurrentSystem.All, so vessels/ lists them (controllable=false, one part) and they are NOT distinguishable from real vessels on this surface yet (VesselSnapshot carries neither Class nor IsDebris — follow-up candidate). PartFailureEvent.Apply also hands Program.ControlledVehicle to the largest IsControllable fragment, so status/controlled_vessel can flip to '<id>_N' after a crash with no command; the Program.ControlledVehicle setter now ClearHeldPlayerInput()s the previous vehicle on change. GetSurfaceSpeed() is now GetSurfaceVelocityCci().Length() (same value).")]
+        SourceFile = "KSA/Vehicle.cs / KSA/PartTree.cs / KSA/Habitat.cs", Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Low,
+        Notes = "Verified at M9; Name = Id (KSA has no separate display name). 5402: Vehicle gained IsDebris (Class => IsDebris ? \"Debris\" : \"Vehicle\") — KSA's new part-failure system spawns fragment vehicles ('<id>_N' via GenerateSplitId, from Vehicle.Split per severed connection) and single-part debris (SpawnSubPartDebris) as ordinary Vehicles in CurrentSystem.All, so vessels/ lists them (controllable=false, one part) and they are NOT distinguishable from real vessels on this surface yet (VesselSnapshot carries neither Class nor IsDebris — follow-up candidate). PartFailureEvent.Apply also hands Program.ControlledVehicle to the largest IsControllable fragment, so status/controlled_vessel can flip to '<id>_N' after a crash with no command; the Program.ControlledVehicle setter now ClearHeldPlayerInput()s the previous vehicle on change. GetSurfaceSpeed() is now GetSurfaceVelocityCci().Length() (same value). 5801: habitat food and CO2 canisters are substance stores, counted in total and propellant mass, including carried EVA supplies; tanks and SRBs alone do not account for all propellant mass.")]
     internal static VesselSnapshot Sample(Vehicle vehicle, string? activeVesselId, double utSeconds, bool detail)
     {
         // detail off (config telemetry_vessel_detail): skip the whole G3 extension surface. It is
@@ -173,9 +173,10 @@ internal static class VesselReader
     }
 
     [KsaAnchor("Vehicle.{GetPositionEcl,GetVelocityCci,CenterOfMassAsmb,GetManualThrottle}",
-        SourceFile = "KSA/Vehicle.cs", Verified = "2026-06-12", Risk = ChurnRisk.Low,
+        SourceFile = "KSA/Vehicle.cs", Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Low,
         Notes = "The G3 extension vectors + the writable-setpoint throttle read-back. Without the "
-            + "read-backs the snapshot reported record defaults (0/false/\"\") for the ctl files.")]
+            + "read-backs the snapshot reported record defaults (0/false/\"\") for the ctl files. "
+            + "5801: worker preparation can lower the stored manual throttle under the G-load limit, so its read-back can fall after a write.")]
     private static VesselSnapshot BuildFull(Vehicle vehicle, string? activeVesselId, double utSeconds)
     {
         var b = ReadBasics(vehicle, activeVesselId);
@@ -266,21 +267,22 @@ internal static class VesselReader
             + "decoupled/undocked stage inherits the parent's engine-on state (was: reset to off).")]
     private static bool ReadEngineOn(Vehicle vehicle) => vehicle.IsSet(VehicleEngine.MainIgnite, false);
 
-    [KsaAnchor("Vehicle.IsControllable => _overrideIsControllable || Parts.Controls.NumModules > 0",
-        SourceFile = "KSA/Vehicle.cs", Verified = "2026-09-02", GameVersion = "2026.9.7.5402", Risk = ChurnRisk.Medium,
+    [KsaAnchor("Vehicle.IsControllable; Vehicle.HasControlModule; incapacitated crew and probe-core state",
+        SourceFile = "KSA/Vehicle.cs", Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Medium,
         Notes = "4750/rev 4699: a vessel with no Control Module (Parts.Controls.NumModules==0) cannot be "
             + "controlled by the player or the flight computer (control + FC paths gate via ControlsLockout). "
             + "Reported as vessels/<id>/controllable so guests/autopilots can pre-check; gatOS itself does not "
-            + "gate (relies on KSA's lockout). The player-controlled vessel always has a Control Module."
-            + "5402: unchanged; gained a new caller — PartFailureEvent.Apply picks the largest IsControllable fragment after a structural failure and makes it Program.ControlledVehicle. Debris (one InertMass part) is never controllable.")]
+            + "gate direct adapter writes. 5402: PartFailureEvent.Apply picks the largest IsControllable fragment after a structural failure and makes it Program.ControlledVehicle. "
+            + "5801: a control module alone no longer suffices when all live seated crew are incapacitated; an override or probe core preserves control.")]
     private static bool ReadControllable(Vehicle vehicle) => vehicle.IsControllable;
 
     [KsaAnchor("Vehicle.GetManualThrottle(); FlightComputer.{AttitudeMode,AttitudeTrackTarget,AttitudeFrame}",
-        SourceFile = "KSA/Vehicle.cs / KSA/FlightComputer.cs", Verified = "2026-07-03", GameVersion = "2026.7.3.4826", Risk = ChurnRisk.Medium,
+        SourceFile = "KSA/Vehicle.cs / KSA/FlightComputer.cs", Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Medium,
         Notes = "Read-back of the writable setpoints. Manual attitude reports \"manual\"; auto reports the "
                 + "track-target name (Prograde/…). Frame is the VehicleReferenceFrame name. 4826: a freshly "
                 + "split (decoupled/undocked) vehicle inherits the parent's manual throttle (Vehicle.Split "
-                + "copies _manualControlInputs), so the post-split ctl/throttle read-back is no longer 0.")]
+                + "copies _manualControlInputs), so the post-split ctl/throttle read-back is no longer 0. "
+                + "5801: worker preparation may reduce stored manual throttle while G-load limiting is active.")]
     private static (string Mode, string Frame) SampleFlightComputer(Vehicle vehicle)
     {
         var fc = vehicle.FlightComputer;
@@ -378,7 +380,7 @@ internal static class VesselReader
     }
 
     [KsaAnchor("Vehicle.NavBallData{AttitudeAngles(int3,deg),ThrustWeightRatio,DeltaV,Frame,Speed}",
-        SourceFile = "KSA/NavBallData.cs", Verified = "2026-08-23", GameVersion = "2026.8.22.5348",
+        SourceFile = "KSA/NavBallData.cs / KSA/Vehicle.cs", Verified = "2026-11-08", GameVersion = "2026.11.10.5801",
         Risk = ChurnRisk.Medium,
         Notes = "AttitudeAngles X/Y/Z = pitch/yaw/roll in whole degrees. SEMANTIC DRIFT at rev 5114 — "
             + "BOTH navball performance values changed meaning while keeping their names: DeltaVInVacuum "
@@ -393,7 +395,7 @@ internal static class VesselReader
             + "testing part.Sequenceable + the part's Sequence, and decoupler jettison-mass attribution "
             + "changed the same way. That is the 'a part assigned to sequence 0 silently zeroed the "
             + "vehicle's delta-v and TWR' fix, so these two reads will differ (correctly) from the 5261 "
-            + "baseline on affected vehicles.")]
+            + "baseline on affected vehicles. 5801: TWR uses the magnitude of the vector sum of live nozzle thrust, divided by mass and parent surface gravity; delta-v remains the active sequence value.")]
     private static NavballSnapshot SampleNavball(Vehicle vehicle)
     {
         ref readonly var nb = ref vehicle.NavBallData;
@@ -404,15 +406,15 @@ internal static class VesselReader
     }
 
     [KsaAnchor("Vehicle.PhysicsEnvironment{AtmosphericPressure,AtmosphericDensity,OceanDensity,TerrainRadius}; "
-               + "PhysicalAtmosphereReference.GetDynamicPressure(Vehicle); AccelerationBody/AngularAccelerationBody",
-        SourceFile = "KSA/PhysicsEnvironment.cs:83,109 / KSA/TerrainRadiusCache.cs / KSA/Vehicle.cs", Verified = "2026-09-25",
-        GameVersion = "2026.9.22.5482", Risk = ChurnRisk.Low,
+               + "Vehicle.ComputeDynamicPressure(); AccelerationBody/AngularAccelerationBody",
+        SourceFile = "KSA/PhysicsEnvironment.cs:83,109 / KSA/TerrainRadiusCache.cs / KSA/Vehicle.cs", Verified = "2026-11-08",
+        GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Low,
         Notes = "5482: the members read are unchanged. Two inherited value drifts: rev 5451 — "
             + "RecomputePositionalValues now takes a closest-parent-relative position (it used to add an "
             + "origin-parent offset, which could feed gravity/atmosphere from the WRONG body in a multi-body "
             + "bubble); rev 5460 — TerrainRadius comes from TerrainRadiusCache.ComputeRadiusCcf(..., 0.25), "
             + "re-sampled only after ~0.25 m of lateral motion. Revs 5455/5479 let more lone vessels go on "
-            + "rails, which can change environment/acceleration and body-rate readings for those vessels.")]
+            + "rails, which can change environment/acceleration and body-rate readings for those vessels." + " 5801: dynamic pressure uses the new layered PhysicalAtmosphere.")]
     private static EnvironmentSnapshot SampleEnvironment(Vehicle vehicle)
     {
         ref readonly var env = ref vehicle.PhysicsEnvironment;
@@ -421,7 +423,7 @@ internal static class VesselReader
         return new EnvironmentSnapshot(
             Sanitize.Finite(env.AtmosphericPressure),
             Sanitize.Finite(env.AtmosphericDensity),
-            Sanitize.Finite(PhysicalAtmosphereReference.GetDynamicPressure(vehicle)),
+            Sanitize.Finite(vehicle.ComputeDynamicPressure()),
             Sanitize.Finite(env.OceanDensity),
             Sanitize.Finite(env.TerrainRadius),
             Vec(accel),
@@ -496,7 +498,7 @@ internal static class VesselReader
 
     [KsaAnchor("vehicle.Parts.Modules.Get<Tank>().Moles; vehicle.Parts.Moles.GetState(mole).Mass; "
             + "Mole.FilledFraction; Mole.GetStoredMass(ContainerVolume) (capacity; 5018/rev 4992: renamed from GetLiquidMass)",
-        SourceFile = "KSA/Tank.cs / KSA/Mole.cs / Content/Core/CoreFairingAGameData.xml", Verified = "2026-09-25", GameVersion = "2026.9.22.5482", Risk = ChurnRisk.Low,
+        SourceFile = "KSA/Tank.cs / KSA/Mole.cs / Content/Core/CoreFairingAGameData.xml", Verified = "2026-10-29", GameVersion = "2026.10.25.5707", Risk = ChurnRisk.Low,
         Notes = "A Tank holds one Mole per substance; amounts live in the SoA Moles state list. "
             + "4892: the rev-4884 combustion->Reactions refactor is additive here (Tank gains "
             + "RoleAffinity/AssignedMix; Moles/MoleState/FilledFraction untouched) - tanks now "
@@ -504,7 +506,7 @@ internal static class VesselReader
             + "resource names on new vehicles differ from the 4826 era. "
             + "5018/rev 4992 (solid rocket motors): Mole.GetLiquidMass -> GetStoredMass (and "
             + "GetLiquidVolume -> GetStoredVolume) - a rename that generalizes Liquid to "
-            + "Liquid|Solid. Tank moles are liquids, so the value is unchanged here. Solid "
+            + "Liquid|Solid. Tank moles were liquids then, so the value was unchanged. Solid "
             + "propellant lives on the NEW SolidGrainSegment module (ISubstanceStore, not a Tank) "
             + "and is therefore NOT listed in tanks/ - but it IS counted in Vehicle.PropellantMass, "
             + "so on SRB vehicles mass/propellant > sum(tanks). Solid propellant is surfaced "
@@ -512,7 +514,14 @@ internal static class VesselReader
             + "5482 CONTENT DRIFT (rev 5475): seven nosecone/adapter parts (NoseconeC/E/F/G/H, "
             + "InterstageBridge2W1WB/3W2WB) gained a <Tank> (Cylindrical or the new ConicalTank template), so "
             + "vessels carrying them gain tanks/<n> rows and later tank ordinals shift. Cylindrical capacity math "
-            + "now delegates to the conical path with equal radii — analytically unchanged.")]
+            + "now delegates to the conical path with equal radii — analytically unchanged. "
+            + "5707 GAS STORAGE (rev 5701): a tank may now hold a gas. Tank.CanHold admits one only when the "
+            + "tank's RatedPressure (from wall material strength + thickness) is > 0 and the gas is the mix's "
+            + "only reactant; the gas Mole gets ContainerPressure = RatedPressure, and GetStoredMass/"
+            + "GetStoredVolume branch on IsGas (Mole.IsStorable was removed). So capacity is the gas mass "
+            + "at rated pressure and fraction = mass/capacity — both still correct. Stock content has no gas "
+            + "reactants. Rev 5651: a tank fed only by a fuel line now auto-fills with the donor's propellant, "
+            + "so such vessels gain tanks/<n> rows. Pressure itself is not exposed (coverage gap).")]
     private static List<TankSnapshot> SampleTanks(Vehicle vehicle)
     {
         var tanks = new List<TankSnapshot>();
@@ -892,8 +901,8 @@ internal static class VesselReader
     }
 
     [KsaAnchor("vehicle.Patch.Encounters; Encounter{Body.Id,GameTime,ClosestDistance}",
-        SourceFile = "KSA/PatchedConic.cs:487-507 / KSA/Encounter.cs / KSA/ConjunctionAssessment.cs:41", Verified = "2026-09-25",
-        GameVersion = "2026.9.22.5482", Risk = ChurnRisk.Medium,
+        SourceFile = "KSA/PatchedConic.cs / KSA/Encounter.cs / KSA/ConjunctionAssessment.cs",
+        Verified = "2026-10-11", GameVersion = "2026.10.10.5554", Risk = ChurnRisk.Medium,
         Notes = "5348: Vehicle.Patch.Encounters and Encounter{Body,GameTime,ClosestDistance} are "
             + "unchanged. Rev 5266's target-gauge rework (FlightPlan.TryFindNextClosestApproach, "
             + "earliest-in-time on the current trajectory, replacing a global-minimum scan) writes "
@@ -904,7 +913,11 @@ internal static class VesselReader
             + " 5482 POPULATION DRIFT: PatchedConic/Encounter are byte-identical, but the candidate search "
             + "(ConjunctionAssessment.CatchViaClosestApproach) now samples at the new ComputeUnimodalIntervalSeconds "
             + "= 0.5/(1/P1+1/P2), floored at tMax/512 (was 0.5*min(P1,P2), or tMax/4 for non-finite periods), "
-            + "so rows and closest_distance/ut can differ from 5438.")]
+            + "so rows and closest_distance/ut can differ from 5438."
+            + " 5554 POPULATION DRIFT: revs 5494/5510 add interstellar patch crossings and search "
+            + "for encounters on departing/arriving star trajectories. The same Encounters record "
+            + "now reports newly reachable planetary and companion-star flybys; body ids still "
+            + "resolve through Astronomical.Id.")]
     private static IReadOnlyList<EncounterSnapshot> SampleEncounters(Vehicle vehicle)
     {
         var patch = vehicle.Patch;

@@ -675,18 +675,18 @@ internal sealed class IvaPhysicsManager
     ///     centred on the proxy.
     /// </summary>
     [KsaAnchor("Part.{Modules,Scale}; ModuleList.Get<PartModelModule>(); PartModelModule.PartModel.Template; "
-            + "PartModelModule.Template.Mesh; MeshReference.PositionCompare",
+            + "PartModelModule.Template.Mesh.Value; MeshReference.PositionCompare",
         SourceFile = "KSA/Part.cs / KSA/PartModelModule.cs / KSA/MeshReference.cs",
-        Verified = "2026-07-24", GameVersion = "2026.7.9.5018", Risk = ChurnRisk.Medium,
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Medium,
         Notes = "Collision-proxy sizing from the retained CPU triangle soup. Box only in this build: "
             + "Bepu's Box needs no shape-local rotation, so the body orientation IS the part "
-            + "orientation — convex hulls are the documented later refinement.")]
+            + "orientation — convex hulls are the documented later refinement." + " 5801: mesh uses resolved DataReference.Value.")]
     private bool TryMeasure(Part part, out Vector3 size, out Vector3 center)
     {
         size = default;
         center = default;
         var models = part.Modules.Get<PartModelModule>();
-        if (models.Length == 0 || models[0].PartModel.Template.Mesh?.PositionCompare is not { Length: >= 3 } soup)
+        if (models.Length == 0 || models[0].PartModel.Template.Mesh?.Value?.PositionCompare is not { Length: >= 3 } soup)
             return false;
 
         var min = new double3(double.MaxValue, double.MaxValue, double.MaxValue);

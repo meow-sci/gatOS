@@ -386,12 +386,12 @@ internal sealed class KsaCatalog(KsaHealth health, bool allVessels, WeldManager 
     private CommandResult EnginePlume(SimCommand c)
     {
         if (c.Action == FxCatalog.EnginePlumeReset)
-            return PlumeActuator.Reset(c.Token ?? "");
+            return PlumeActuator.Reset(health, c.Token ?? "");
         if (c.Action != FxCatalog.EnginePlumeSet)
             return new CommandResult(CommandOutcome.Unsupported, $"unknown action '{c.Action}'");
         if (FxField(c, out var match, out var field, out var values) is { } rejected)
             return rejected;
-        return PlumeActuator.Set(c.Token ?? "", match.Spec, field, values);
+        return PlumeActuator.Set(health, c.Token ?? "", match.Spec, field, values);
     }
 
     /// <summary><c>/sim/debug/plumetrail</c>: one global renderer, so no entity token.</summary>

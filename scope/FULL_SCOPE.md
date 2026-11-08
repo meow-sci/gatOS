@@ -95,7 +95,54 @@ update's blast radius is small and discoverable. The procedure:
    (`EOPNOTSUPP`), logs once, and shows up in `/sim/status/accessors`. The guest sees a failed sensor,
    not a crashed mod. This is the safety net for the things steps 2–3 miss.
 
-> **Current upgrade: 2026.9.10.5438 → 2026.9.22.5482**, audited 2026-09-25.
+> **Current upgrade: 2026.10.25.5707 → 2026.11.10.5801**, audited 2026-11-08.
+> This branch also adopts the compatibility-only 5554/5638/5707 changes because its checkout began at
+> 5482. The new pass fixes serialized-reference and layered-atmosphere bindings, the moved exhaust
+> registry, paint/highlight bit overlap, packed-color CPU capture, logical-pixel center picking and
+> native pipeline temporary ownership. Public value meanings changed for atmosphere scale height,
+> habitat resource mass, live-thrust TWR and crew control; formats/phases remain stable. The full
+> census and reflection/render set were reviewed. [Evidence and automated results](ksa-assets-and-versions.md#5801-pass);
+> [live validation remains pending](../docs/VALIDATION.md#ksa-5801-upgrade).
+>
+> **Prior upgrade: 2026.10.19.5638 → 2026.10.25.5707**, audited 2026-10-29.
+> The drops chain with no gap; the changelog logs 5639–5703 and the unlogged 5704–5707 tail was covered
+> by the full decomp diff. One compile break: rev 5652 renamed `SimpleVkTexture.ImageView` →
+> `VkImageView` (three call sites). One compiler-invisible break, fixed: compute tessellation (the new
+> default, revs 5654–5656) reads a renderer-wide `PlanetRenderer._tessellationRange`, so
+> `debug/terrain/bodies/<id>/tessellation/range_m` wrote the per-body UBO and changed nothing on screen —
+> it now writes both (new reflection anchor, latch `fx.terrain_tess_range`) and is documented as
+> renderer-wide. `Part.SubtreeModules` became a property (binary-only; a 5638-built mod must be rebuilt).
+> Inherited drift documented: gas tanks, fuel-line tank auto-fill, capsule shielding mass, four newly
+> atmospheric bodies and Pluto's rotation, game-forced 1× warp and dose step clamps, EVA radiation
+> deaths, brightest-star solar power, per-viewport clouds, clutter in the depth-normal pre-pass, HDR.
+> Build 0 warnings/errors; 1648 passed / 12 skipped; 480/480 TypeRefs and 1104/1104 MemberRefs
+> resolve; 182 anchors. [5707 pass](ksa-assets-and-versions.md#5707-pass); live checks in the
+> [5707 checklist](../docs/VALIDATION.md#ksa-5707-upgrade).
+>
+> **Prior upgrade: 2026.10.10.5554 → 2026.10.19.5638**, audited 2026-10-23.
+> The changelog logs only 5603–5637; 5555–5602 were reviewed from the full decomp diff. One compile
+> break: rev 5618 renamed the `Brutal.Core.*` assemblies to `Brutal.*` (csproj `HintPath`s only).
+> Two compiler-invisible breaks, both fixed: KSA now ships **JIT-optimised** (rev 5630), so lazily
+> installed Harmony patches could be bypassed by inlined copies — new permanent
+> [`InlineGuard`](ksa-runtime-coupling.md#inline-guard); and the trail `self_shadow_steps` zero crossing
+> now needs a pipeline rebuild (`FxReflect.RebuildTrail`). Inherited drift documented: the flight
+> computer steers the net-thrust axis while thrusting, auto-burns wait for staging after a dry stage,
+> a sim-step growth cap, save-load vessel skipping. Build 0 warnings/errors; 1648 passed / 12 skipped;
+> 480/480 TypeRefs and 1102/1102 MemberRefs resolve. [5638 pass](ksa-assets-and-versions.md#5638-pass);
+> live checks in the [5638 checklist](../docs/VALIDATION.md#ksa-5638-upgrade).
+>
+> **Prior upgrade: 2026.9.22.5482 → 2026.10.10.5554**, audited 2026-10-11.
+> Both logs (5482→5541→5554) and all 440 changed decomp/Content files were inventoried. Fixed terrain
+> tangent roughness conversion, sticker viewport/frame descriptor binding, and texture image-layout
+> arguments. Closed the compiler-invisible multi-star catalog gap (all stars/barycenters, stable
+> primary star, body-only children) and corresponding camera body-target resolution; kept geodetic
+> placement planet/moon-only. Documented plume expansion/fade meaning and inherited control/warp
+> changes. Full solution builds with zero warnings/errors; 1648 tests passed / 12 VM-gated skips.
+> Binary signature checks, shader compilation and targeted adapter checks are recorded in the
+> [5554 pass](ksa-assets-and-versions.md#5554-pass). **Live validation is pending** in the
+> [5554 checklist](../docs/VALIDATION.md#ksa-5554-upgrade).
+>
+> **Prior upgrade: 2026.9.10.5438 → 2026.9.22.5482**, audited 2026-09-25.
 > The gapless 43-revision review (revs 5439–5481; 227 changed decomp/Content files) found **four
 > compile errors, all one break**: rev 5456 deleted `PartModel{,Dynamic}Module.UpdateRenderData` and moved
 > part rendering into a per-tree `PartTreeRenderData` cache whose rasterized `Compose` path no longer
@@ -467,7 +514,7 @@ KSA game update have any chance of breaking it.
 | W | First-class per-vessel nodes `vessels/by-id/<id>/{scale,always_render}` (model scaling + render-distance override; ported from `unscience` garrys-torch/i-feel-seen) — authority-exempt, outside `/sim/debug` | **Yes** (High: `Part.Scale` + KittenEva reflection; Medium: dynamic `gatos.always_render` Harmony prefixes on `Vehicle.GetWorldMatrix`/`UpdateRenderData`) | [`ksa-write-surface.md`](ksa-write-surface.md#per-vessel-nodes) |
 | W | `/sim/debug/iva` free-floating cabin objects with real inertial physics (master `enabled` switch + `adopt`/`adopt_all`/`release`/`clear`/`nudge`; a **gatOS-owned BepuPhysics 2.5 `Simulation`** in the vessel assembly frame, driving shipped IVA prop **SubPart** transforms; plans/IVA_MOVEMENTS.md) — **off by default; off means no simulation exists at all** | **Yes** (Medium: `MeshReference.PositionCompare` triangle soup + `PartModelModule.Template.Internal` classifier for interior geometry; `Part.{PositionParentAsmb,Asmb2ParentAsmb}` per-frame driver; `Vehicle.{AccelerationBody,AngularAccelerationBody,BodyRates,CenterOfMassAsmb}` forcing terms. **No Harmony patch**, no game-solver mutation) + a new **`BepuPhysics`/`BepuUtilities` DLL reference** | [`ksa-write-surface.md`](ksa-write-surface.md#iva-physics) |
 | W | `/sim/audio` userland audio playback (`file/` clip uploads + `play`/`set`/`stop` through the game's FMOD mixer; `audio.*` actions, vessel-agnostic, gated by `audio_enabled`) | **Yes** (Low: `GameAudio.System`/`GetChannelGroup` public statics + the FMOD Core `Brutal.FmodApi` P/Invoke surface — new `Brutal.Fmod.dll` reference) | [`ksa-write-surface.md`](ksa-write-surface.md#audio) |
-| W | `/sim/debug/{engineplume,plumetrail,clouds,terrain}` FX editors (the game's four built-in imgui render editors as filesystems: per-**template** engine plumes, the **global** trail renderer, per-body/layer/cloud-type clouds, per-body terrain + a global `wireframe`; one writable leaf per knob + `json`/`reset` per entity; live read-back sampled by `FxEditorReader`; gated by `[control] debug_namespace`) | **Yes** (**High**: reflected renderer handles — `Program._volumetricTrailRenderer`, `_planetTransparenciesRenderer`, `VolumetricExhaustTemplate.References`, the cloud-apply privates and the terrain `MappedMemory` UBO rings — plus the plume propagation loop, the cloud re-upload and the terrain paired UBO write; per-capability health latches) | [`ksa-write-surface.md`](ksa-write-surface.md#fx-editors) |
+| W | `/sim/debug/{engineplume,plumetrail,clouds,terrain}` FX editors (the game's four built-in imgui render editors as filesystems: per-**template** engine plumes, the **global** trail renderer, per-body/layer/cloud-type clouds, per-body terrain + a global `wireframe`; one writable leaf per knob + `json`/`reset` per entity; live read-back sampled by `FxEditorReader`; gated by `[control] debug_namespace`) | **Yes** (**High**: reflected renderer handles — `Program._volumetricTrailRenderer`, `_planetTransparenciesRenderer`, `ModLibrary.AllExhaustTemplates`, the cloud-apply privates and the terrain `MappedMemory` UBO rings — plus the plume propagation loop, the cloud re-upload and the terrain paired UBO write; per-capability health latches) | [`ksa-write-surface.md`](ksa-write-surface.md#fx-editors) |
 | **Runtime coupling** | | | |
 | C | StarMap lifecycle, Harmony patches (solver-drain, menu fallback), ModMenu entry, status UI | **Yes** (hook targets) | [`ksa-runtime-coupling.md`](ksa-runtime-coupling.md) |
 | C | Threading phases (Frame vs Solver), command-drain timing, churn machinery (`[KsaAnchor]`/`KsaHealth`) | **Yes** | [`ksa-runtime-coupling.md`](ksa-runtime-coupling.md) |
@@ -495,7 +542,7 @@ confined to `Game/Ksa/**`. The full census — the only files a KSA update can t
 |---|---|---|
 | `Game/Ksa/Readers/VesselReader.cs` | 22 `[KsaAnchor]` reads (the bulk of telemetry; +`ReadControllable`, G3; +`SampleSrbs`, 5018) | per-accessor try/catch → `KsaHealth`; `BuildFull` whole-pass guard |
 | `Game/Ksa/Readers/AnimationLinks.cs` | 1 `[KsaAnchor]` read (structural animation↔module links, cached per vehicle — GP3) | rebuilt on module-count change / 10 s; consumed inside the `BuildFull`/`BuildCore` guards |
-| `Game/Ksa/Readers/BodyReader.cs` | 3 `[KsaAnchor]` reads (celestial catalog; statics cached per body — GP3) | sampler-level guard |
+| `Game/Ksa/Readers/BodyReader.cs` | 4 `[KsaAnchor]` reads (celestial catalog, including multi-star/barycenter rows since 5554; statics cached per body — GP3) | sampler-level guard |
 | `Game/Ksa/Readers/PartsReader.cs` | 1 `[KsaAnchor]` read (parts + nested subparts; welds anchor picker) | per-call try/catch; `VesselParts` sampler gate |
 | `Game/Ksa/Actuators/*.cs` (15 anchored files; `IvaActuator.cs` delegates to `Render/IvaForceRender.cs`, no anchor) | 40 `[KsaAnchor]`s (all controls + debug; incl. `ScaleActuator`'s recursive `Part.Scale` write + best-effort read, `AudioActuator`'s 3 FMOD anchors — `GameAudio.System` create/play + the per-frame channel tick — and `CameraActuator.Focus`, **rebound** at C1.4 to set follow on **both** the base and map cameras) | `KsaCatalog` try/catch per command; `AudioActuator.Tick` under the `_audioDead` session latch |
 | `Game/Ksa/Render/IvaForceRender.cs` | 1 `[KsaAnchor]` (`always_render_iva` cheat; own dynamic `gatos.iva` Harmony — since 5482 a single `PartModel` ctor postfix; the render gate lives in `PartTreeRenderData.Compose`) | per-postfix try/catch; restored + unpatched on disable/unload |
@@ -513,17 +560,22 @@ confined to `Game/Ksa/**`. The full census — the only files a KSA update can t
 | `Game/Ksa/Paint/Stickers/StickerAnchors.cs` | 2 `[KsaAnchor]` (per-frame geodetic→ego and part-local→ego decal composition) | returns false → that sticker is dormant for the frame rather than drawing garbage |
 | `Game/Ksa/Paint/Stickers/StickerPicker.cs` | 3 `[KsaAnchor]` (the aim ray, KSA's own watertight part raycast sweep, the terrain march+bisect) | no hit → `ENOENT`, nothing placed |
 | `Game/Ksa/Paint/Stickers/StickerManager.cs` | 3 `[KsaAnchor]` (per-frame anchor re-resolution, lazy `Program.GetRenderer()` init, the teardown `WaitIdle`) | a despawned target yields null → dormant, never pruned; `paint.sticker_renderer` health latch |
-| `Game/Ksa/Fx/*.cs` (`FxReflect`×8, `PlumeActuator`×4, `TrailActuator`×2, `CloudActuator`×4, `TerrainActuator`×3, `FxEditorReader`×4, **`FaceFxManager`×1**; `FxPristine` has none — no KSA types) | 26 `[KsaAnchor]` (the four FX editors: the reflective handles in `FxReflect` incl. the terrain UBO rings, the per-family read/write/apply pairs, the plume propagation loop, the sampler's rosters) — **plus `FaceFxManager`**, the `/sim/debug/fx` face-burst emitter (`Program.Instance.ParticleSystem.{EmitterPool.Get,InitializeEmitter}`, `ParticleEmitterReference`, `ParticleEmitter.{LocalOffset,Context,Origin,CreateHandle,ForceSpawningComplete}`, `Vehicle.{AddEmitter,BubbleOrigin}`, `GameSettings.Current.Graphics.Particles`), which also **mirrors** `CrewPortraitPanel.FACE_HEIGHT_OFFSET_EVA` — retuned 0.85 → 0.70 at 5348 (rev 5270) | per-command try/catch in `KsaCatalog`; per-capability `KsaHealth` latches (`fx.*` keys) → `EOPNOTSUPP`; sampler-level try/catch (logged once); pristine restore at unload |
+| `Game/Ksa/Fx/*.cs` (`FxReflect`×9 incl. the 5638 `RebuildTrail` method handle and the 5707 `SetTessellationRange` field write, `PlumeActuator`×4, `TrailActuator`×2, `CloudActuator`×4, `TerrainActuator`×3, `FxEditorReader`×4, **`FaceFxManager`×1**; `FxPristine` has none — no KSA types) | 28 `[KsaAnchor]` (the four FX editors: the reflective handles in `FxReflect` incl. the terrain UBO rings and the renderer-wide tessellation range, the per-family read/write/apply pairs, the plume propagation loop, the sampler's rosters) — **plus `FaceFxManager`**, the `/sim/debug/fx` face-burst emitter (`Program.Instance.ParticleSystem.{EmitterPool.Get,InitializeEmitter}`, `ParticleEmitterReference`, `ParticleEmitter.{LocalOffset,Context,Origin,CreateHandle,ForceSpawningComplete}`, `Vehicle.{AddEmitter,BubbleOrigin}`, `GameSettings.Current.Graphics.Particles`), which also **mirrors** `CrewPortraitPanel.FACE_HEIGHT_OFFSET_EVA` — retuned 0.85 → 0.70 at 5348 (rev 5270) | per-command try/catch in `KsaCatalog`; per-capability `KsaHealth` latches (`fx.*` keys) → `EOPNOTSUPP`; sampler-level try/catch (logged once); pristine restore at unload |
 | `Game/Ksa/Camera/*.cs` (`CameraDirector`×9, `CameraTargets`×7, `CameraFrames`×3, `CameraReader`×2, `ViewportSeam`×2 **(new at 5402 — reflection on the protected `GameViewport.FixedController` / `ViewportBase.Mode` setters)**, `CameraFollowable`×1, `CameraPoseController`×1, `CameraViewportPatch`×1) | **26** `[KsaAnchor]` — programmable-camera anchors plus `CameraViewportPatch`'s `GameViewport.OnFrame(double)` prefix/postfix, and the mod-side `IFollowable` + `FixedController` subclass the pose controller drives through (offsets only — never an absolute camera transform). Main viewport is selected by identity; the controller's public `Camera`/viewport camera is used, never unscience's obsolete `___Transform` injector | idle director is one branch; hook faults latch once; driver fault restores camera; unresolvable frames hold last good pose |
 | `Game/Ksa/{DisplayRenderPatch,FrameCapture}.cs` | 3 `[KsaAnchor]` (the `/sim/display` capture: the `Program.RenderGame` transpiler + the in-band Vulkan blit/readback, **plus the 5348-new `GameSettings.UiPixelCulling()` prefix** that suppresses rev 5283's UI coverage mask while the stream is live) | transpiler degrades to **no injection**; the culling prefix is best-effort (a missing target costs capture fidelity, never the stream); a capture-time fault latches the feature off for the session (`_faulted`) |
 | `Game/Ksa/KsaCatalog.cs` | 2 `[KsaAnchor]` (vehicle/astronomical resolution) | self |
+| `Game/Ksa/InlineGuard.cs` | 1 `[KsaAnchor]` (**new at 5638**): permanent `gatos.inline_guard` empty prefixes on every lazily patched target (`Vehicle.GetWorldMatrix`/`UpdateRenderData`, `PartModel` ctor, `RenderMainPass`, `ResolveAttachments`, `PartTreeRenderData.WriteState`/`WriteDynamicState`, `ShaderModuleUtils.FromFile`), installed first in `OnFullyLoaded` so the optimised JIT never inlines them | per-target try/catch → logged and skipped; the feature's own install still reports a miss |
 | `Game/Ksa/{KsaAnchor,KsaHealth}.cs` | churn machinery (no KSA types in KsaHealth) | — |
 | `Game/TelemetrySampler.cs` | 5 `[KsaAnchor]` reads (G4: `Universe.*` time/warp/system + `VersionInfo.Current`) | per-vehicle + per-call try/catch |
 | `Game/Mod.Game.cs` | Harmony targets `Universe.ExecuteNextVehicleSolvers`, `Program.DrawProgramMenusHook`; `Program.MainViewport`, `ModLibrary.Find` | `AccessTools` null-check + try/catch → feature disabled, not crash |
 | `Game/BrutalModLogger.cs` | `Brutal.Logging` sink | try/catch at install |
 | `Mod.cs`, `ModAssets.cs` | StarMap.API attributes, purrTTY contract — **no KSA game types** | n/a (mod-ecosystem ABI, not KSA) |
 
-Detail and per-member break-impact: the four `ksa-*.md` pages. **The census totals 178 `[KsaAnchor]`s**
+Detail and per-member break-impact: the four `ksa-*.md` pages. The current 5801 census is **182 anchor attributes**, including the
+recovered intermediate upgrades and the shared exhaust-registry lookup. The following count
+records the historical 5482 pass. **The census totals 182 `[KsaAnchor]`s**
+at 5707 (new: `FxReflect.SetTessellationRange`); 181 at 5638 (new: `InlineGuard.Install` and `FxReflect.RebuildTrail`); 179 at 5554 (one new
+`BodyReader.FromBarycenter` anchor); 178
 at 5482 (176 before the pass; the one further occurrence in `Game/Ksa/KsaAnchor.cs` is the attribute's own
 doc comment, not a binding). The **5482** pass added two, both in part paint — the compiler-blind
 `PartTreeRenderData.WriteState`/`WriteDynamicState` + `StateBitFlags` seam on `PartPaintPatches.Resolve`
@@ -559,7 +611,8 @@ So the only remaining un-anchored KSA touch-points are the two `Mod.Game.cs` Har
 the two part-paint plumbing files (`Paint/PartPaintPatches.cs` resolves the seven paint patch targets,
 `Paint/PaintRuntime.cs` holds the `Part`-keyed callback owner — both are anchored *at*
 `PaintManager`, where the lifecycle lives). The
-`gatos.iva`/`gatos.thug_life`/`gatos.always_render`/`gatos.stickers` patch targets and the weld/IVA
+`gatos.iva`/`gatos.thug_life`/`gatos.always_render`/`gatos.stickers` patch targets (each also pinned
+by `gatos.inline_guard` since 5638) and the weld/IVA
 drivers' `VehicleSolver.Wait()` are themselves anchored; the camera and schedule drivers install **no**
 patch and their KSA members are anchored inside `Game/Ksa/Camera/`.
 

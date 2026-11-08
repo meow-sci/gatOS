@@ -54,18 +54,18 @@ internal static class StickerPicker
     /// <param name="range">Maximum hit distance in metres.</param>
     /// <param name="result">The resolved anchor; undefined when this returns false.</param>
     /// <returns>False when nothing was hit — the caller maps that to ENOENT.</returns>
-    [KsaAnchor("Program.GetMainCamera(); Program.MainViewport; Camera.{ScreenToEgoRay(float2),FramebufferSize}; Cursor.GetEgoRay(IViewport)",
-        SourceFile = "KSA/Program.cs:631,484 / KSA/Camera.cs:47 / KSA/Cursor.cs:27",
-        Verified = "2026-09-25", GameVersion = "2026.9.22.5482", Risk = ChurnRisk.Medium,
+    [KsaAnchor("Program.GetMainCamera(); Program.MainViewport; Camera.{ScreenToEgoRay(float2),ScreenSize}; Cursor.GetEgoRay(IViewport)",
+        SourceFile = "KSA/Program.cs:725,566 / KSA/Camera.cs:49,419,699 / KSA/Cursor.cs:27",
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801", Risk = ChurnRisk.Medium,
         Notes = "Both rays are in EGO space (origin at the camera, ecliptic axes) and Ray's "
-            + "constructor normalizes Direction (KSA/Ray.cs:11). ScreenToEgoRay takes framebuffer "
+            + "constructor normalizes Direction (KSA/Ray.cs:11). ScreenToEgoRay takes logical screen "
             + "pixels, not NDC. 5402: Cursor.InputRay (a per-frame cached ray) was REMOVED; Cursor.GetEgoRay(IViewport) "
             + "computes the ray live from the desktop cursor position minus the viewport's Position, "
             + "through that viewport's own camera (the main viewport's Position is ImGui's main-viewport "
             + "origin, set every frame in OnDrawUiViewports) — the same call the game's own hover "
             + "picking (Vehicle.UpdateHighlight) now makes. Cursor positions are float2 desktop "
             + "coordinates (were double2 screen coordinates). The camera aim is the default because it works "
-            + "headless and /sim/camera can point it. 5482: line moves only; Camera.cs/Cursor.cs members unchanged.")]
+            + "headless and /sim/camera can point it. 5801: ScreenToEgoRay normalizes by ScreenSize, not FramebufferSize; this remains centered on high-DPI displays.")]
     internal static bool TryPick(bool cursor, double range, out PickResult result)
     {
         result = default;
@@ -74,7 +74,7 @@ internal static class StickerPicker
 
         var ray = cursor
             ? Cursor.GetEgoRay(Program.MainViewport)
-            : camera.ScreenToEgoRay(new float2(camera.FramebufferSize.X * 0.5f, camera.FramebufferSize.Y * 0.5f));
+            : camera.ScreenToEgoRay(new float2(camera.ScreenSize.X * 0.5f, camera.ScreenSize.Y * 0.5f));
         if (!double.IsFinite(ray.Direction.X) || ray.Direction.LengthSquared() <= 0)
             return false;
 

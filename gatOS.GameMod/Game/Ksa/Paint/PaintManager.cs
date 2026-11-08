@@ -137,12 +137,12 @@ internal sealed class PaintManager : IDisposable
         if (state.KittensEnabled) EvaPaintBridge.Tick(_store);
     }
 
-    [KsaAnchor("Part.InstanceId; Part.Template.Id; PartModel/PartModelDynamic PerInstanceData.StateBitFlag bits 11..31 "
+    [KsaAnchor("Part.InstanceId; Part.Template.Id; PartModel/PartModelDynamic PerInstanceData.StateBitFlag bits 13..30 "
             + "(via the cached PartTreeRenderData Batch/DynamicBatch.StateBitFlags slots)",
-        SourceFile = "KSA/Part.cs / KSA/PartTreeRenderData.cs:196-219,1088-1136,1210-1335 / "
-            + "KSA/PartModel.cs:459-490 / KSA/PartModelDynamic.cs:463-481", Verified = "2026-09-25",
-        GameVersion = "2026.9.22.5482", Risk = ChurnRisk.High,
-        Notes = "Stock uses bits 0..10 (PartTreeRenderData.StateBit 1..1024; Compose ORs the shared 0x10/0x20 "
+        SourceFile = "KSA/Part.cs / KSA/PartTreeRenderData.cs:203-225,316-333,1193-1231,1305-1341 / "
+            + "KSA/PartModel.cs:459-490 / KSA/PartModelDynamic.cs:463-481", Verified = "2026-11-08",
+        GameVersion = "2026.11.10.5801", Risk = ChurnRisk.High,
+        Notes = "Stock uses bits 0..12 (including 2048/4096 habitat highlights; Compose ORs the shared 0x10/0x20 "
             + "per viewport); every KSA upgrade must re-audit all state-flag writers. "
             + "5482 (rev 5456): PartModelModule/PartModelDynamicModule.UpdateRenderData were deleted and the "
             + "rasterized static path no longer calls AddInstance at all, so the 5438 scoped-Part + AddInstance "
@@ -228,7 +228,8 @@ internal sealed class PaintManager : IDisposable
             if (_cleanupPatches) RemovePatches();
             _store.PublishRuntime(s => s with { PartsStatus = PartPaintStatus.Arming, PartError = "" });
             var fromFile = PartPaintPatches.FromFileMethod ?? throw new MissingMethodException("ShaderModuleUtils.FromFile");
-            var foreign = Harmony.GetPatchInfo(fromFile)?.Prefixes.FirstOrDefault(p => p.owner != HarmonyId);
+            var foreign = Harmony.GetPatchInfo(fromFile)?.Prefixes
+                .FirstOrDefault(p => p.owner != HarmonyId && p.owner != InlineGuard.HarmonyId);
             if (foreign is not null)
             {
                 var message = $"shader compiler prefix conflict with '{foreign.owner}'";

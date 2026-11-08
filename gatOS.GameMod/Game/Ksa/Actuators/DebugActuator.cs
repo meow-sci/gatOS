@@ -111,14 +111,15 @@ internal static class DebugActuator
     }
 
     [KsaAnchor("Vehicle.RefillConsumables() → PartTree.RefillConsumables → ResourceManager.RefillAllTanks",
-        SourceFile = "KSA/Vehicle.cs:3201 / KSA/PartTree.cs:1039 / KSA/ResourceManager.cs:454,482-487",
-        Verified = "2026-09-25", GameVersion = "2026.9.22.5482",
+        SourceFile = "KSA/Vehicle.cs / KSA/PartTree.cs / KSA/ResourceManager.cs / KSA/Habitat.cs",
+        Verified = "2026-11-08", GameVersion = "2026.11.10.5801",
         Risk = ChurnRisk.Medium, Notes = "Solver phase (resource state is solver-visible). "
             + "5482 (rev 5478, inherited fix): RefillAllTanks now ends in OnContentsReplaced, which sets "
             + "Moles…ValuesUpdated = true and PerformanceSequences.SetDirty() — before, rocket cores only "
             + "re-checked propellant on that flag, so an engine that had run dry stayed dry after "
             + "debug/refill_fuel. It now re-lights; Δv is recomputed. Same call path, no gatOS change. "
-            + "Rev 5475 converted parts gain tanks, so the refill now fills those too.")]
+            + "Rev 5475 converted parts gain tanks, so the refill now fills those too. "
+            + "5801: the substance-store walk also refills habitat food and CO2 canisters when Carry is null, including worn EVA supplies; carried supplies are skipped.")]
     internal static CommandResult RefillFuel(Vehicle vehicle)
     {
         vehicle.RefillConsumables();
